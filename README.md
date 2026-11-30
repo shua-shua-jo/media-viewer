@@ -192,8 +192,9 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `S` | Start / stop slideshow |
 | `Ctrl+Z` | Undo delete (Windows and Linux) |
 | `F1` | Show / hide the Keybinds window |
-
-Shortcuts are paused while you're typing in the number box.
+| `T` | Show / hide thumbnail panel |
+| `↑` / `↓` | Move up / down in the thumbnails |
+| `Enter` | Open the selected thumbnail (grid) |
 
 ## Build from source
 
@@ -296,6 +297,7 @@ media-viewer/
     ├── recycle.rs            Recycle Bin: delete and restore
     ├── tests.rs              unit tests for scanning, sorting and filter rules
     ├── animation.rs          animated GIF player
+    ├── thumbs.rs             thumbnails for the side panel and the grid
     ├── app/
     │   ├── mod.rs            app state, opening folders, filtering
     │   ├── preload.rs        texture cache and preloading
@@ -311,7 +313,8 @@ media-viewer/
     │   ├── tests.rs          unit tests for navigation, filtering and opening
     │   ├── fullscreen.rs     fullscreen window management and toggle actions
     │   ├── slideshow.rs      automatic photo navigation and slideshow controls
-    │   └── gif_view.rs       keeps an animated-GIF player running
+    │   ├── gif_view.rs       keeps an animated-GIF player running
+    │   └── thumb_panel.rs    thumbnail side panel
     └── video/                optional embedded video player
         ├── mod.rs            picks the real player or the stand-in
         ├── player.rs         FFmpeg decoding and playback (feature `video`)
@@ -345,6 +348,10 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `UNDO_LIMIT` | `5` | Maximum number of deleted files that can be undone |
 | `MAX_SCAN_DEPTH` / `MAX_SCAN_FILES` | `12` / `100000` | Maximum subfolder depth and number of files listed |
 | `GIF_QUEUE_LEN` | `3` | Decoded GIF frames kept waiting in memory |
+| `THUMB_WORKERS` | `2` | Number of background decoder threads for thumbnails |
+| `THUMB_MAX_SIDE` | `256` | Maximum width or height of a thumbnail (pixels) |
+| `THUMB_CACHE_MAX` | `150` | Maximum number of thumbnails to keep in memory |
+| `THUMB_UPLOADS_PER_FRAME` | `6` | Number of thumbnails to upload to the GPU per frame |
 
 Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48 MB for a 12-megapixel photo). Lower the preload numbers if memory matters more than speed.
 

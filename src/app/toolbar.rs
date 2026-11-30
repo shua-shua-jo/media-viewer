@@ -7,6 +7,7 @@
 use eframe::egui;
 
 use super::App;
+use super::thumb_panel::ThumbMode;
 use crate::config::{IMAGE_EXTS, SLIDESHOW_CHOICES, VIDEO_EXTS};
 use crate::media::{Filter, Kind, Media, Sort};
 use crate::recycle;
@@ -70,14 +71,6 @@ impl App {
         let subfolders_before = self.include_subfolders;
 
         ui.menu_button("View", |ui| {
-            // ui.label(egui::RichText::new("Sort by").weak());
-            // for s in Sort::ALL {
-            //     if ui.selectable_label(self.sort == s, s.label()).clicked() {
-            //         self.sort = s;
-            //     }
-            // }
-
-            // ui.separator();
             ui.checkbox(&mut self.include_subfolders, "Include subfolders")
                 .on_hover_text("Also show photos and videos in subfolders");
 
@@ -110,6 +103,18 @@ impl App {
                     }
                 }
             });
+            ui.separator();
+            let thumbs_label = if self.thumb_mode == ThumbMode::Hidden {
+                "Show thumbnails"
+            } else {
+                "Hide thumbnails"
+            };
+            if ui
+                .add(egui::Button::new(thumbs_label).shortcut_text("T"))
+                .clicked()
+            {
+                self.toggle_thumbs();
+            }
         });
 
         // // The menu closure has already run by now, so react to what it changed.

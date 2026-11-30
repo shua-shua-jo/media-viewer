@@ -7,6 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use eframe::egui;
 
 use super::App;
+use super::thumb_panel::ThumbMode;
 use crate::media::{Filter, Kind, Media, Sort};
 use crate::settings::Settings;
 
@@ -368,4 +369,57 @@ fn rescanning_keeps_the_current_file_selected() {
     assert_eq!(app.items.len(), 2);
     assert_eq!(current_name(&app), "a.jpg");
     fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- thumbnail panel ----
+
+#[test]
+fn the_panel_starts_docked_and_t_cycles_between_docked_and_hidden() {
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    assert!(app.thumb_mode == ThumbMode::Docked);
+
+    app.toggle_thumbs();
+    assert!(app.thumb_mode == ThumbMode::Hidden);
+
+    app.toggle_thumbs();
+    assert!(app.thumb_mode == ThumbMode::Docked);
+}
+
+#[test]
+fn t_in_the_grid_goes_back_to_the_panel_and_opening_does_too() {
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+
+    app.thumb_mode = ThumbMode::Grid;
+    app.toggle_thumbs();
+    assert!(app.thumb_mode == ThumbMode::Docked);
+
+    app.thumb_mode = ThumbMode::Grid;
+    app.open_from_grid();
+    assert!(app.thumb_mode == ThumbMode::Docked);
+}
+
+#[test]
+fn the_photo_is_hidden_only_in_grid_mode_and_never_in_fullscreen() {
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    assert!(!app.photo_hidden());
+
+    app.thumb_mode = ThumbMode::Grid;
+    assert!(app.photo_hidden());
+
+    app.fullscreen = true;
+    assert!(!app.photo_hidden());
+}
+
+#[test]
+fn moving_the_selection_stops_at_the_first_and_last_item() {
+    let names: Vec<String> = (0..10).map(|i| format!("{i}.jpg")).collect();
+    let names: Vec<&str> = names.iter().map(|s| s.as_str()).collect();
+    let mut app = app_with(&names);
+
+    app.move_selection(-3);
+    assert_eq!(app.index, 0);
+    app.move_selection(3);
+    assert_eq!(app.index, 3);
+    app.move_selection(100);
+    assert_eq!(app.index, 9);
 }

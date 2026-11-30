@@ -11,6 +11,10 @@ impl App {
     /// then lets it advance. The still first frame (from the normal image loader) is shown until
     /// the player has its first frame, so there is never a blank gap.
     pub(super) fn update_animation(&mut self, ctx: &egui::Context, current: &Option<Media>) {
+        if self.photo_hidden() {
+            self.anim = None;
+            return;
+        }
         let want = current
             .as_ref()
             .filter(|m| m.kind == Kind::Image && is_gif(&m.path))

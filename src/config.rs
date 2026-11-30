@@ -54,3 +54,7 @@ pub const MAX_SCAN_DEPTH: usize = 12;
 pub const MAX_SCAN_FILES: usize = 100_000;
 /// How many gif frames may wait in memory (each about 8 MB at 1080p). The first frame is always shown, so this is just for the next few frames.
 pub const GIF_QUEUE_LEN: usize = 3;
+pub const THUMB_WORKERS: usize = 2; // Number of background decoder threads for thumbnails.
+pub const THUMB_MAX_SIDE: u32 = 256; // Maximum width or height of a thumbnail (pixels).
+pub const THUMB_CACHE_MAX: usize = 150; // Maximum number of thumbnails to keep in memory (least recently used go first).
+pub const THUMB_UPLOADS_PER_FRAME: usize = 6; // How many thumbnails to upload to the GPU per frame (more = faster scrolling, but more stutter).

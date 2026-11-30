@@ -76,7 +76,12 @@ pub fn draw_zoomable(
 }
 
 /// Draws a heart (a rotated square plus two circles) centered on `center`. `d` is the square's half-diagonal.
-fn draw_heart(painter: &egui::Painter, center: egui::Pos2, d: f32, color: egui::Color32) {
+pub(crate) fn draw_heart(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    d: f32,
+    color: egui::Color32,
+) {
     let cx = center.x;
     let cy = center.y + 0.1 * d; // shift so the whole heart is vertically centered
     let diamond = vec![
@@ -153,5 +158,54 @@ pub fn arrow_button(ui: &mut egui::Ui, arrow: Arrow, tooltip: &str) -> egui::Res
         egui::Stroke::NONE,
     ));
 
+    response.on_hover_text(tooltip)
+}
+
+#[derive(Clone, Copy)]
+pub enum Glyph {
+    ChevronLeft,
+    ChevronRight,
+    /// Two corner brackets pointing outwards ("make bigger").
+    Expand,
+    /// Two corner brackets pointing inwards ("make smaller").
+    Restore,
+}
+
+/// A small button with a symbol drawn from line segments, so it needs no font or emoji.
+pub fn glyph_button(ui: &mut egui::Ui, glyph: Glyph, tooltip: &str) -> egui::Response {
+    let response = ui.add(egui::Button::new("").min_size(egui::vec2(26.0, 22.0)));
+    let c = response.rect.center();
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let stroke = egui::Stroke::new(1.6, color);
+    let painter = ui.painter();
+    let p = |dx: f32, dy: f32| egui::pos2(c.x + dx, c.y + dy);
+    let line = |a: egui::Pos2, b: egui::Pos2| painter.line_segment([a, b], stroke);
+
+    match glyph {
+        Glyph::ChevronLeft => {
+            line(p(2.5, -5.0), p(-2.5, 0.0));
+            line(p(-2.5, 0.0), p(2.5, 5.0));
+        }
+        Glyph::ChevronRight => {
+            line(p(-2.5, -5.0), p(2.5, 0.0));
+            line(p(2.5, 0.0), p(-2.5, 5.0));
+        }
+        Glyph::Expand => {
+            line(p(1.0, -5.0), p(5.0, -5.0));
+            line(p(5.0, -5.0), p(5.0, -1.0));
+            line(p(5.0, -5.0), p(0.5, -0.5));
+            line(p(-1.0, 5.0), p(-5.0, 5.0));
+            line(p(-5.0, 5.0), p(-5.0, 1.0));
+            line(p(-5.0, 5.0), p(-0.5, 0.5));
+        }
+        Glyph::Restore => {
+            line(p(0.5, -5.0), p(0.5, -0.5));
+            line(p(0.5, -0.5), p(5.0, -0.5));
+            line(p(0.5, -0.5), p(5.0, -5.0));
+            line(p(-0.5, 5.0), p(-0.5, 0.5));
+            line(p(-0.5, 0.5), p(-5.0, 0.5));
+            line(p(-0.5, 0.5), p(-5.0, 5.0));
+        }
+    }
     response.on_hover_text(tooltip)
 }

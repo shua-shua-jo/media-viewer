@@ -4,6 +4,7 @@ use eframe::egui;
 
 use super::App;
 use super::preload::ImageState;
+use super::thumb_panel::ThumbMode;
 use crate::config::{MAX_ZOOM, MIN_ZOOM, ZOOM_STEP};
 use crate::media::{Kind, Media};
 use crate::widgets::draw_zoomable;
@@ -22,6 +23,9 @@ const KEYBINDS: &[(&str, &str)] = &[
     ("F11", "Toggle fullscreen"),
     ("Esc", "Close this window, or exit fullscreen"),
     ("F1", "Show / hide this window"),
+    ("T", "Show / hide the thumbnail panel"),
+    ("↑ / ↓", "Move up / down in the thumbnails"),
+    ("Enter", "Open the selected thumbnail (grid)"),
 ];
 
 impl eframe::App for App {
@@ -35,6 +39,10 @@ impl eframe::App for App {
         self.handle_dropped_files(&ctx);
 
         let current = self.items.get(self.index).cloned();
+
+        if self.photo_hidden() {
+            self.player = None; // no video decoding behind the grid
+        }
 
         // Stop the embedded player when we're no longer on a video.
         if !current
@@ -69,7 +77,18 @@ impl eframe::App for App {
             self.show_toolbar(ui, &current, is_fav);
             self.show_status_bar(ui, &current, img.loading);
         }
-        self.show_central(ui, &current, &img);
+        if !self.fullscreen {
+            match self.thumb_mode {
+                ThumbMode::Docked => self.show_thumb_dock(ui),
+                ThumbMode::Hidden => self.show_thumb_tab(ui),
+                ThumbMode::Grid => {}
+            }
+        }
+        if self.photo_hidden() {
+            self.show_thumb_grid(ui);
+        } else {
+            self.show_central(ui, &current, &img);
+        }
         self.draw_fullscreen_hint(ui);
 
         // If a toolbar action changed what is shown, draw one more frame right away.

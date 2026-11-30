@@ -10,6 +10,7 @@ mod recycle;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod thumbs;
 mod video;
 mod widgets;
 

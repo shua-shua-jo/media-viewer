@@ -9,6 +9,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 - Animated GIFs now play (looping). Press `Space` to pause and resume.
 - **Keybinds** window listing all keyboard shortcuts (File menu or `F1`).
+- Thumbnail panel on the left, with a size slider, hide button (T), and an expand button that turns it into a grid. Thumbnails are decoded on demand and cached in a small memory-only cache.
 
 ### Changed
 - Toolbar reorganized to be less crowded: the **File** menu holds the open commands and Keybinds, the **View** menu holds subfolders, fullscreen and slideshow, and the filter and sort order are dropdowns that always show their current choice.

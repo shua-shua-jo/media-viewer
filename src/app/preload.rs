@@ -93,7 +93,11 @@ impl App {
     /// Works out which images should be in memory (current + a few neighbors), frees the rest,
     /// and tells the loader what to decode next. Does nothing if the set hasn't changed.
     fn update_wanted(&mut self) {
-        let n = self.items.len() as isize;
+        let n = if self.photo_hidden() {
+            0
+        } else {
+            self.items.len() as isize
+        };
         let mut offsets: Vec<isize> = vec![0];
         for k in 1..=PRELOAD_AHEAD.max(PRELOAD_BEHIND) {
             if k <= PRELOAD_AHEAD {
