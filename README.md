@@ -196,6 +196,8 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `↑` / `↓` | Move up / down in the thumbnails |
 | `Enter` | Open the selected thumbnail (grid) |
 
+Shortcuts are paused while you're typing in the number box.
+
 ## Build from source
 
 ### Requirements
