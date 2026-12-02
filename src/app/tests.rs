@@ -423,3 +423,24 @@ fn moving_the_selection_stops_at_the_first_and_last_item() {
     app.move_selection(100);
     assert_eq!(app.index, 9);
 }
+
+#[test]
+fn changing_the_thumbnail_size_remembers_where_the_list_was() {
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.thumb_anchor = 42;
+
+    app.apply_thumb_size(2, 10.0);
+
+    assert_eq!(app.thumb_size, 2);
+    assert_eq!(app.thumb_restore_anchor, Some(42));
+}
+
+#[test]
+fn choosing_the_size_that_is_already_active_changes_nothing() {
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.thumb_anchor = 42;
+
+    app.apply_thumb_size(app.thumb_size, 10.0);
+
+    assert_eq!(app.thumb_restore_anchor, None);
+}

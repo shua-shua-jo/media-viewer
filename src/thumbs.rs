@@ -2,8 +2,10 @@
 //!
 //! Kept light on purpose:
 //!   - only the thumbnails that are on screen (plus one row either side) are ever decoded,
-//!   - they are decoded small (at most `THUMB_MAX_SIDE` pixels) on a couple of background threads,
-//!   - at most `THUMB_CACHE_MAX` stay in memory (least recently used go first),
+//!   - they are first decoded small (at most `THUMB_MAX_SIDE` pixels) on a couple of background threads,
+//!   - when scrolling rests, the visible ones that need more detail (large tiles, high-DPI screens)
+//!     are decoded again, sharper, and only those few are kept,
+//!   - both kinds live in small least-recently-used caches,
 //!   - only a few are uploaded to the GPU per frame, so scrolling never stutters,
 //!   - nothing is written to disk.
 
@@ -12,15 +14,37 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
-use crate::config::{THUMB_CACHE_MAX, THUMB_MAX_SIDE, THUMB_UPLOADS_PER_FRAME, THUMB_WORKERS};
+use crate::config::{
+    THUMB_CACHE_MAX, THUMB_MAX_SIDE, THUMB_SHARP_CACHE_MAX, THUMB_SHARP_MAX_SIDE,
+    THUMB_UPLOADS_PER_FRAME, THUMB_WORKERS,
+};
 use crate::loader::{Key, Loader, decode_oriented};
 
-/// Decodes a small, correctly oriented version of a photo. (The rotation argument is unused:
-/// thumbnails always show the photo as it is on disk.)
-pub fn decode_thumbnail(path: &Path, _rotation: u8) -> Result<egui::ColorImage, String> {
+/// Sharper thumbnails come in sizes that are multiples of this many pixels ("size classes").
+const TIER_PX: u32 = 64;
+
+/// Which sharper size class tiles `tile_px` pixels wide need (0 = the normal small thumbnail is enough).
+pub fn sharp_tier(tile_px: f32) -> u8 {
+    // 1.2: tall photos are cropped to fill a wide tile, so their long side must be a bit larger.
+    let need = (tile_px * 1.2).ceil() as u32;
+    if need <= THUMB_MAX_SIDE {
+        0
+    } else {
+        need.div_ceil(TIER_PX).min(THUMB_SHARP_MAX_SIDE / TIER_PX) as u8
+    }
+}
+
+/// Decodes a correctly oriented thumbnail. `tier` 0 is the normal small size; higher values are the
+/// sharper size classes (`tier * 64` pixels). Photos smaller than the size are left as they are.
+pub fn decode_thumbnail(path: &Path, tier: u8) -> Result<egui::ColorImage, String> {
+    let side = if tier == 0 {
+        THUMB_MAX_SIDE
+    } else {
+        (tier as u32 * TIER_PX).min(THUMB_SHARP_MAX_SIDE)
+    };
     let mut img = decode_oriented(path)?;
-    if img.width() > THUMB_MAX_SIDE || img.height() > THUMB_MAX_SIDE {
-        img = img.thumbnail(THUMB_MAX_SIDE, THUMB_MAX_SIDE);
+    if img.width() > side || img.height() > side {
+        img = img.thumbnail(side, side);
     }
     let rgba = img.to_rgba8();
     let size = [rgba.width() as usize, rgba.height() as usize];
@@ -35,9 +59,18 @@ struct Entry {
     last_used: u64,
 }
 
+struct Sharp {
+    texture: egui::TextureHandle,
+    last_used: u64,
+    tier: u8,
+}
+
 pub struct ThumbCache {
     loader: Loader,
+    /// The normal small thumbnails.
     entries: HashMap<PathBuf, Entry>,
+    /// Sharper replacements for the few thumbnails that are visible and at rest.
+    sharp: HashMap<PathBuf, Sharp>,
     /// Files that could not be decoded, so we don't retry them every frame.
     failed: HashSet<PathBuf>,
     /// What we last asked the loader for (in priority order).
@@ -51,34 +84,72 @@ impl ThumbCache {
         ThumbCache {
             loader: Loader::new(ctx, THUMB_WORKERS, decode_thumbnail),
             entries: HashMap::new(),
+            sharp: HashMap::new(),
             failed: HashSet::new(),
             wanted: Vec::new(),
             clock: 0,
         }
     }
 
-    /// Call once per frame with the files that are visible (most important first). Starts decoding
-    /// whatever is missing, drops work for things that scrolled away, and picks up finished thumbnails.
-    pub fn request(&mut self, ctx: &egui::Context, visible: &[PathBuf]) {
-        let wanted: Vec<Key> = visible.iter().map(|p| (p.clone(), 0)).collect();
+    /// Call once per frame. `near` is what is on screen plus a row either side (most important
+    /// first). `sharp` is `Some((tier, visible))` only while scrolling is at rest: the visible
+    /// thumbnails to upgrade, and their size class. Starts decoding what is missing, drops work for
+    /// things that scrolled away, and picks up finished thumbnails.
+    pub fn request(
+        &mut self,
+        ctx: &egui::Context,
+        near: &[PathBuf],
+        sharp: Option<(u8, &[PathBuf])>,
+    ) {
+        let mut wanted: Vec<Key> = near.iter().map(|p| (p.clone(), 0)).collect();
+        if let Some((tier, visible)) = sharp {
+            for path in visible.iter().take(THUMB_SHARP_CACHE_MAX) {
+                // Only thumbnails that were actually shrunk can get sharper; a small photo already
+                // has all of its detail.
+                let was_shrunk = self.entries.get(path).is_some_and(|e| {
+                    let [w, h] = e.texture.size();
+                    w.max(h) >= THUMB_MAX_SIDE as usize
+                });
+                if was_shrunk {
+                    wanted.push((path.clone(), tier));
+                }
+            }
+        }
+
         if wanted != self.wanted {
             let entries = &self.entries;
+            let sharp = &self.sharp;
             let failed = &self.failed;
-            self.loader.set_wanted(&wanted, |k| {
-                entries.contains_key(&k.0) || failed.contains(&k.0)
+            self.loader.set_wanted(&wanted, |(path, tier)| {
+                if failed.contains(path) {
+                    return true;
+                }
+                if *tier == 0 {
+                    entries.contains_key(path)
+                } else {
+                    sharp.get(path).is_some_and(|s| s.tier >= *tier)
+                }
             });
             self.wanted = wanted;
         }
         self.pump(ctx);
     }
 
-    /// The thumbnail for `path`, if it has been decoded (and marks it as recently used).
-    pub fn get(&mut self, path: &Path) -> Option<&egui::TextureHandle> {
+    /// The best thumbnail we have for `path` (the sharp one if there is one of at least `tier`),
+    /// and marks it as recently used.
+    pub fn get(&mut self, path: &Path, tier: u8) -> Option<&egui::TextureHandle> {
         self.clock += 1;
         let now = self.clock;
-        self.entries.get_mut(path).map(|entry| {
-            entry.last_used = now;
-            &entry.texture
+        if tier > 0
+            && let Some(s) = self.sharp.get_mut(path)
+            && s.tier >= tier
+        {
+            s.last_used = now;
+            return Some(&s.texture);
+        }
+        self.entries.get_mut(path).map(|e| {
+            e.last_used = now;
+            &e.texture
         })
     }
 
@@ -88,9 +159,14 @@ impl ThumbCache {
             if !self.wanted.contains(&done.key) {
                 continue; // scrolled away while it was being decoded
             }
+            let (path, tier) = done.key;
             match done.result {
                 Ok(image) => {
-                    self.insert(ctx, done.key.0, image);
+                    if tier == 0 {
+                        self.insert(ctx, path, image);
+                    } else {
+                        self.insert_sharp(ctx, path, tier, image);
+                    }
                     uploaded += 1;
                     if uploaded >= THUMB_UPLOADS_PER_FRAME {
                         ctx.request_repaint(); // the rest next frame
@@ -98,7 +174,7 @@ impl ThumbCache {
                     }
                 }
                 Err(_) => {
-                    self.failed.insert(done.key.0);
+                    self.failed.insert(path);
                 }
             }
         }
@@ -114,7 +190,6 @@ impl ThumbCache {
                 last_used: self.clock,
             },
         );
-
         while self.entries.len() > THUMB_CACHE_MAX {
             let oldest = self
                 .entries
@@ -130,9 +205,46 @@ impl ThumbCache {
         }
     }
 
+    fn insert_sharp(
+        &mut self,
+        ctx: &egui::Context,
+        path: PathBuf,
+        tier: u8,
+        image: egui::ColorImage,
+    ) {
+        self.clock += 1;
+        let texture = ctx.load_texture(path.to_string_lossy(), image, egui::TextureOptions::LINEAR);
+        self.sharp.insert(
+            path,
+            Sharp {
+                texture,
+                last_used: self.clock,
+                tier,
+            },
+        );
+        while self.sharp.len() > THUMB_SHARP_CACHE_MAX {
+            let oldest = self
+                .sharp
+                .iter()
+                .min_by_key(|(_, s)| s.last_used)
+                .map(|(k, _)| k.clone());
+            match oldest {
+                Some(k) => {
+                    self.sharp.remove(&k);
+                }
+                None => break,
+            }
+        }
+    }
+
     #[cfg(test)]
     fn len(&self) -> usize {
         self.entries.len()
+    }
+
+    #[cfg(test)]
+    fn sharp_len(&self) -> usize {
+        self.sharp.len()
     }
 }
 
@@ -154,8 +266,8 @@ mod tests {
         dir
     }
 
-    fn tiny_image() -> egui::ColorImage {
-        egui::ColorImage::from_rgba_unmultiplied([2, 2], &[255; 16])
+    fn image_of(side: usize) -> egui::ColorImage {
+        egui::ColorImage::from_rgba_unmultiplied([side, side], &vec![255; side * side * 4])
     }
 
     #[test]
@@ -174,15 +286,24 @@ mod tests {
     }
 
     #[test]
-    fn small_photos_are_not_enlarged() {
-        let dir = temp_dir("small");
-        let path = dir.join("small.png");
-        image::RgbImage::new(100, 50).save(&path).unwrap();
+    fn a_sharper_size_class_decodes_larger_but_never_enlarges() {
+        let dir = temp_dir("sharp");
+        let big = dir.join("big.png");
+        let small = dir.join("small.png");
+        image::RgbImage::new(2000, 1000).save(&big).unwrap();
+        image::RgbImage::new(100, 50).save(&small).unwrap();
 
-        let thumb = decode_thumbnail(&path, 0).unwrap();
-
-        assert_eq!(thumb.size, [100, 50]);
+        // size class 6 = 384 pixels on the long side
+        assert_eq!(decode_thumbnail(&big, 6).unwrap().size, [384, 192]);
+        assert_eq!(decode_thumbnail(&small, 6).unwrap().size, [100, 50]);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn small_tiles_need_no_sharper_thumbnail_and_large_ones_are_capped() {
+        assert_eq!(sharp_tier(100.0), 0); // 120 px needed, the normal thumbnail has 256
+        assert_eq!(sharp_tier(300.0), 6); // 360 px needed -> 384
+        assert_eq!(sharp_tier(5000.0) as u32 * TIER_PX, THUMB_SHARP_MAX_SIDE);
     }
 
     #[test]
@@ -196,16 +317,41 @@ mod tests {
         let mut cache = ThumbCache::new(ctx.clone());
 
         for i in 0..THUMB_CACHE_MAX {
-            cache.insert(&ctx, PathBuf::from(format!("{i}.jpg")), tiny_image());
+            cache.insert(&ctx, PathBuf::from(format!("{i}.jpg")), image_of(2));
         }
-        // Use the first one, so it is no longer the oldest.
-        assert!(cache.get(Path::new("0.jpg")).is_some());
+        assert!(cache.get(Path::new("0.jpg"), 0).is_some()); // now recently used
 
-        cache.insert(&ctx, PathBuf::from("new.jpg"), tiny_image());
+        cache.insert(&ctx, PathBuf::from("new.jpg"), image_of(2));
 
         assert_eq!(cache.len(), THUMB_CACHE_MAX);
-        assert!(cache.get(Path::new("0.jpg")).is_some()); // kept: recently used
-        assert!(cache.get(Path::new("1.jpg")).is_none()); // evicted: least recently used
-        assert!(cache.get(Path::new("new.jpg")).is_some());
+        assert!(cache.get(Path::new("0.jpg"), 0).is_some());
+        assert!(cache.get(Path::new("1.jpg"), 0).is_none());
+        assert!(cache.get(Path::new("new.jpg"), 0).is_some());
+    }
+
+    #[test]
+    fn the_sharp_cache_is_capped_separately() {
+        let ctx = egui::Context::default();
+        let mut cache = ThumbCache::new(ctx.clone());
+
+        for i in 0..(THUMB_SHARP_CACHE_MAX + 5) {
+            cache.insert_sharp(&ctx, PathBuf::from(format!("{i}.jpg")), 6, image_of(4));
+        }
+
+        assert_eq!(cache.sharp_len(), THUMB_SHARP_CACHE_MAX);
+    }
+
+    #[test]
+    fn get_prefers_a_sharp_thumbnail_when_it_is_sharp_enough() {
+        let ctx = egui::Context::default();
+        let mut cache = ThumbCache::new(ctx.clone());
+        let path = PathBuf::from("a.jpg");
+        cache.insert(&ctx, path.clone(), image_of(2));
+        cache.insert_sharp(&ctx, path.clone(), 3, image_of(4));
+
+        assert_eq!(cache.get(&path, 0).unwrap().size(), [2, 2]); // no upgrade wanted
+        assert_eq!(cache.get(&path, 3).unwrap().size(), [4, 4]); // exactly sharp enough
+        assert_eq!(cache.get(&path, 2).unwrap().size(), [4, 4]); // sharper than needed is fine
+        assert_eq!(cache.get(&path, 5).unwrap().size(), [2, 2]); // not sharp enough: use the small one
     }
 }

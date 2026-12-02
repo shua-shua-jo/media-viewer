@@ -109,6 +109,11 @@ pub struct App {
     /// The selection the list was last scrolled for; `usize::MAX` forces a re-centre.
     thumb_last_index: usize,
     thumb_zoom_at: f64,
+    /// The first visible item, remembered so a size change can keep the list in place.
+    thumb_anchor: usize,
+    thumb_restore_anchor: Option<usize>,
+    /// When the list last moved; sharper thumbnails wait until it has rested.
+    thumb_scroll_moved_at: f64,
 }
 
 impl App {
@@ -156,6 +161,9 @@ impl App {
             thumb_view_h: 0.0,
             thumb_last_index: usize::MAX,
             thumb_zoom_at: 0.0,
+            thumb_anchor: 0,
+            thumb_restore_anchor: None,
+            thumb_scroll_moved_at: 0.0,
         };
         match initial {
             Some(p) => app.open_path(p),
