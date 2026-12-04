@@ -28,6 +28,9 @@ const KEYBINDS: &[(&str, &str)] = &[
     ("Enter", "Open the selected thumbnail (grid)"),
 ];
 
+const KEY_COL: f32 = 110.0; // width of the key column
+const COL_GAP: f32 = 16.0; // space between the two columns
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
@@ -104,29 +107,57 @@ impl App {
         egui::Window::new("Keybinds")
             .open(&mut self.show_keybinds)
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
-            .collapsible(false)
+            .default_width(420.0)
+            .collapsible(true)
+            .hscroll(false)
             .resizable(false)
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(280.0)
-                    .show(ui, |ui| {
-                        egui::Grid::new("keybinds_grid")
-                            .num_columns(2)
-                            .spacing([24.0, 6.0])
-                            .striped(true)
-                            .show(ui, |ui| {
-                                for (key, action) in KEYBINDS {
-                                    ui.label(egui::RichText::new(*key).strong());
-                                    ui.label(*action);
-                                    ui.end_row();
-                                }
-                            });
-                    });
-                ui.separator();
-                ui.label("Mouse: scroll or pinch to zoom, drag to pan, double-click to fit.");
-                ui.label("Drag a file or folder onto the window to open it.");
-                ui.label("Shortcuts are ignored while the jump-to-number box is focused.");
+                ui.scope(|ui| {
+                    // Customize only this ScrollArea
+                    ui.spacing_mut().scroll.floating = true;
+                    ui.spacing_mut().scroll.bar_width = 8.0;
+                    ui.spacing_mut().scroll.floating_width = 2.0;
+                    ui.spacing_mut().scroll.floating_allocated_width = 0.0;
+                    ui.spacing_mut().scroll.handle_min_length = 12.0;
+                    ui.spacing_mut().scroll.bar_outer_margin = 0.0;
+                    ui.spacing_mut().scroll.bar_inner_margin = 0.0;
+                    ui.spacing_mut().scroll.foreground_color = false;
+                    egui::ScrollArea::vertical()
+                        .max_height(280.0)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            let available_width = ui.available_width();
+                            let action_w = (available_width - KEY_COL - COL_GAP).max(120.0);
+
+                            ui.set_min_width(available_width);
+                            ui.set_width(available_width);
+                            egui::Grid::new("keybinds_grid")
+                                .num_columns(2)
+                                .min_col_width(KEY_COL)
+                                .spacing([COL_GAP, 6.0])
+                                .striped(true)
+                                .show(ui, |ui| {
+                                    for (key, action) in KEYBINDS {
+                                        ui.label(egui::RichText::new(*key).strong());
+
+                                        ui.allocate_ui_with_layout(
+                                            egui::vec2(action_w, 22.0),
+                                            egui::Layout::left_to_right(egui::Align::Center),
+                                            |ui| {
+                                                ui.set_min_size(egui::vec2(action_w, 22.0)); // fill the whole cell, not just the text's width
+                                                ui.label(*action);
+                                            },
+                                        );
+
+                                        ui.end_row();
+                                    }
+                                });
+                        });
+                    ui.separator();
+                    ui.label("Mouse: scroll or pinch to zoom, drag to pan, double-click to fit.");
+                    ui.label("Drag a file or folder onto the window to open it.");
+                    ui.label("Shortcuts are ignored while the jump-to-number box is focused.");
+                });
             });
     }
 
