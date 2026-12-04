@@ -6,15 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
 ### Added
 - Animated GIFs now play (looping). Press `Space` to pause and resume.
 - **Keybinds** window listing all keyboard shortcuts (File menu or `F1`).
-- Thumbnail panel on the left, with a size slider, hide button (T), and an expand button that turns it into a grid. Thumbnails are decoded on demand and cached in a small memory-only cache.
+- Thumbnail panel on the left of the photo, with a Small / Medium / Large size menu and a button that hides it (`T`). An expand button turns it into a full-window grid; double-click or `Enter` opens a photo and returns to the panel. Thumbnails are decoded on demand and kept in a small cache, so large folders stay fast and light.
+- `↑` / `↓` move through the thumbnails by row.
 
 ### Changed
-- Toolbar reorganized to be less crowded: the **File** menu holds the open commands and Keybinds, the **View** menu holds subfolders, fullscreen and slideshow, and the filter and sort order are dropdowns that always show their current choice.
+- Toolbar reorganized to be less crowded: the **File** menu holds the open commands and Keybinds, the **View** menu holds subfolders, fullscreen, the slideshow and the thumbnail panel, and the filter and sort order are dropdowns that always show their current choice.
 
-## [1.2.0] - 2026-MM-DD
+## [1.2.0] - 2026-11-27
 
 ### Added
 - Sort options: name, date modified or size, in either direction. Name order is "natural" (`img2.jpg` before `img10.jpg`) and groups files by folder.
@@ -60,7 +63,8 @@ First stable release.
 - Dependencies are audited for known vulnerabilities and licenses on every change and weekly.
 - The app contains no `unsafe` code and does not intentionally make network connections.
 
-[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.1.0
 [1.0.1]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.0.1

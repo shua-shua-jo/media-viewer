@@ -47,6 +47,7 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
 - Animated GIFs play and loop. Press `Space` to pause.
 - Videos: MP4, MOV, MKV, AVI, WebM, M4V. Videos open in your default player; builds made with the optional `video` feature play them inside the app ([details below](#optional-embedded-video-playback)).
+- Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
 - Remembers your last folder, filter, sort order, subfolder setting and window size between runs ([where it's saved](#saved-settings)).
 
@@ -92,15 +93,17 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 
 ## Screenshots
 
+The screenshots below show favorites, zoom, opening files, and optional embedded video playback. The thumbnail panel and full-window grid are not pictured yet.
+
 <table>
   <tr>
     <td align="center">
       <img src="docs/screenshots/favorites.png" alt="A favorited photo with the filled heart and the Favorites filter selected" width="400"><br>
-      <em>Favorite photos with the heart, then filter by them</em>
+      <em>Favorite photos, then filter the view to show them</em>
     </td>
     <td align="center">
       <img src="docs/screenshots/zoom.png" alt="A photo zoomed in, with the zoom slider and percentage in the bottom bar" width="400"><br>
-      <em>Zoom with the wheel or slider, drag to pan</em>
+      <em>Zoom with the wheel or slider, then drag to pan</em>
     </td>
   </tr>
   <tr>
@@ -352,14 +355,21 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `GIF_QUEUE_LEN` | `3` | Decoded GIF frames kept waiting in memory |
 | `THUMB_WORKERS` | `2` | Number of background decoder threads for thumbnails |
 | `THUMB_MAX_SIDE` | `256` | Maximum width or height of a thumbnail (pixels) |
-| `THUMB_CACHE_MAX` | `150` | Maximum number of thumbnails to keep in memory |
-| `THUMB_UPLOADS_PER_FRAME` | `6` | Number of thumbnails to upload to the GPU per frame |
+| `THUMB_CACHE_MAX` | `150` | Maximum number of thumbnails to keep in memory (least recently used are evicted first) |
+| `THUMB_UPLOADS_PER_FRAME` | `6` | Maximum number of thumbnails uploaded to the GPU per frame |
+| `THUMB_SHARP_MAX_SIDE` | `640` | Maximum width or height of sharper thumbnails loaded after scrolling pauses (pixels) |
+| `THUMB_SHARP_CACHE_MAX` | `24` | Maximum number of sharper thumbnails to keep in memory |
+| `THUMB_SHARP_DELAY_SECS` | `0.35` | How long scrolling or resizing must pause before sharper thumbnails load (seconds) |
+| `THUMB_PANEL_WIDTH` | `272.0` | Fixed width of the docked thumbnail panel, in points |
 
 Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48 MB for a 12-megapixel photo). Lower the preload numbers if memory matters more than speed.
 
 ## Known limitations
 
 - Videos open in your default player unless the app was built with the optional `video` feature, which is picture only (no audio yet).
+- Animated WebP and APNG files show only their first frame.
+- Videos show a generic icon in the thumbnails.
+- The grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
 - Favorites added or removed outside the app aren't noticed until you reopen the folder.
 - Subfolders are shown only when you tick **View → Include subfolders** (up to 100,000 files, 12 levels deep). Large scans can briefly freeze the window.
