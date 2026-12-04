@@ -52,3 +52,18 @@ pub const UNDO_LIMIT: usize = 5;
 /// Subfolder scanning limits: how deep to go, and the most files to list.
 pub const MAX_SCAN_DEPTH: usize = 12;
 pub const MAX_SCAN_FILES: usize = 100_000;
+/// How many gif frames may wait in memory (each about 8 MB at 1080p). The first frame is always shown, so this is just for the next few frames.
+pub const GIF_QUEUE_LEN: usize = 3;
+pub const THUMB_WORKERS: usize = 2; // Number of background decoder threads for thumbnails.
+pub const THUMB_MAX_SIDE: u32 = 256; // Maximum width or height of a thumbnail (pixels).
+pub const THUMB_CACHE_MAX: usize = 150; // Maximum number of thumbnails to keep in memory (least recently used go first).
+pub const THUMB_UPLOADS_PER_FRAME: usize = 6; // How many thumbnails to upload to the GPU per frame (more = faster scrolling, but more stutter).
+/// Sharper thumbnails: after scrolling pauses, visible thumbnails that were shrunk are decoded again
+/// at a larger size (up to this many pixels), and at most this many sharp ones are kept in memory.
+pub const THUMB_SHARP_MAX_SIDE: u32 = 640;
+pub const THUMB_SHARP_CACHE_MAX: usize = 24;
+/// How long scrolling (or resizing) must rest before sharper thumbnails are loaded, in seconds.
+pub const THUMB_SHARP_DELAY_SECS: f64 = 0.35;
+/// Width of the docked thumbnail panel (points). It never changes, so the photo area doesn't jump
+/// when you pick another thumbnail size.
+pub const THUMB_PANEL_WIDTH: f32 = 272.0;

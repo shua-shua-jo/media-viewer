@@ -16,11 +16,9 @@ use crate::config::MAX_TEXTURE_SIDE;
 /// Identifies one decoded image: the file plus its view-only rotation (quarter turns).
 pub type Key = (PathBuf, u8);
 
-/// Decodes an image, downscales it if huge, and applies the view-only rotation.
-/// Runs on a background thread; the file on disk is never modified.
-fn decode_image(path: &Path, quarter_turns: u8) -> Result<egui::ColorImage, String> {
-    // Decode, then apply the camera's EXIF orientation so portrait photos stand upright.
-    // (The image crate reads the orientation tag for JPEG and WebP; other formats are left as they are.)
+/// Decodes a photo and applies the camera's EXIF orientation so portrait photos stand upright.
+/// (The image crate reads the orientation tag for JPEG and WebP; other formats are left as they are.)
+pub fn decode_oriented(path: &Path) -> Result<DynamicImage, String> {
     let mut decoder = ImageReader::open(path)
         .map_err(|e| e.to_string())?
         .with_guessed_format()
@@ -30,6 +28,13 @@ fn decode_image(path: &Path, quarter_turns: u8) -> Result<egui::ColorImage, Stri
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut img = DynamicImage::from_decoder(decoder).map_err(|e| e.to_string())?;
     img.apply_orientation(orientation);
+    Ok(img)
+}
+
+/// Decodes a photo for the main view: orientation applied, scaled down if huge, view rotation applied.
+/// Runs on a background thread; the file on disk is never modified.
+pub fn decode_image(path: &Path, quarter_turns: u8) -> Result<egui::ColorImage, String> {
+    let mut img = decode_oriented(path)?;
     if img.width() > MAX_TEXTURE_SIDE || img.height() > MAX_TEXTURE_SIDE {
         img = img.thumbnail(MAX_TEXTURE_SIDE, MAX_TEXTURE_SIDE);
     }
@@ -61,6 +66,9 @@ pub struct Loaded {
     pub result: Result<egui::ColorImage, String>,
 }
 
+/// What a worker runs for each job: decode `path` (with a view rotation in quarter turns).
+pub type DecodeFn = fn(&Path, u8) -> Result<egui::ColorImage, String>;
+
 /// A small pool of background threads that decode images.
 pub struct Loader {
     shared: Arc<Shared>,
@@ -68,7 +76,7 @@ pub struct Loader {
 }
 
 impl Loader {
-    pub fn new(ctx: egui::Context, workers: usize) -> Self {
+    pub fn new(ctx: egui::Context, workers: usize, decode: DecodeFn) -> Self {
         let shared = Arc::new(Shared {
             queue: Mutex::new(VecDeque::new()),
             inflight: Mutex::new(HashSet::new()),
@@ -94,7 +102,7 @@ impl Loader {
                         }
                     };
 
-                    let result = catch_unwind(AssertUnwindSafe(|| decode_image(&key.0, key.1)))
+                    let result = catch_unwind(AssertUnwindSafe(|| decode(&key.0, key.1)))
                         .unwrap_or_else(|_| Err("decoder crashed on this file".to_string()));
 
                     let _ = tx.send(Loaded {

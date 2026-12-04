@@ -3,6 +3,7 @@
 use eframe::egui;
 
 use super::App;
+use super::thumb_panel::ThumbMode;
 use crate::config::ZOOM_STEP;
 
 impl App {
@@ -29,6 +30,11 @@ impl App {
             esc,
             slideshow_key,
             undo,
+            f1,
+            t_key,
+            up,
+            down,
+            enter,
         ) = ctx.input(|i| {
             (
                 i.key_pressed(egui::Key::ArrowLeft),
@@ -45,6 +51,11 @@ impl App {
                 i.key_pressed(egui::Key::Escape),
                 i.key_pressed(egui::Key::S),
                 i.modifiers.command && i.key_pressed(egui::Key::Z),
+                i.key_pressed(egui::Key::F1),
+                i.key_pressed(egui::Key::T),
+                i.key_pressed(egui::Key::ArrowUp),
+                i.key_pressed(egui::Key::ArrowDown),
+                i.key_pressed(egui::Key::Enter),
             )
         });
 
@@ -75,20 +86,45 @@ impl App {
         if zoom_fit {
             self.reset_zoom();
         }
-        if space && let Some(p) = &mut self.player {
-            p.toggle_pause();
+        if space {
+            if let Some(p) = &mut self.player {
+                p.toggle_pause();
+            } else if let Some(a) = &mut self.anim {
+                a.toggle_pause();
+            }
         }
         if fullscreen {
             self.toggle_fullscreen(ctx);
         }
-        if esc && self.fullscreen {
-            self.set_fullscreen(ctx, false);
+        if esc {
+            if self.show_keybinds {
+                self.show_keybinds = false;
+            } else if self.thumb_mode == ThumbMode::Grid {
+                self.open_from_grid();
+            } else if self.fullscreen {
+                self.set_fullscreen(ctx, false);
+            }
         }
         if slideshow_key {
             self.toggle_slideshow();
         }
         if undo {
             self.undo_delete();
+        }
+        if f1 {
+            self.show_keybinds = !self.show_keybinds;
+        }
+        if t_key {
+            self.toggle_thumbs();
+        }
+        if up || down {
+            let cols = self.thumb_cols as isize;
+            if self.thumb_mode != ThumbMode::Hidden {
+                self.move_selection(if up { -cols } else { cols });
+            }
+        }
+        if enter && self.thumb_mode == ThumbMode::Grid {
+            self.open_from_grid();
         }
     }
 }

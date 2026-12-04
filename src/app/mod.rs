@@ -12,6 +12,7 @@
 
 mod actions;
 mod fullscreen;
+mod gif_view;
 mod open;
 mod persist;
 mod preload;
@@ -20,6 +21,7 @@ mod slideshow;
 mod subfolders;
 #[cfg(test)]
 mod tests;
+mod thumb_panel;
 mod toolbar;
 mod undo;
 mod video_view;
@@ -30,13 +32,17 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use eframe::egui;
+use thumb_panel::ThumbMode;
 
+use crate::animation::AnimPlayer;
 use crate::config::SLIDESHOW_DEFAULT_SECS;
 use crate::config::WORKERS;
+use crate::loader::decode_image;
 use crate::loader::{Key, Loader};
 use crate::media::{self, Filter, Media, Sort};
 use crate::recycle::Deleted;
 use crate::settings::Settings;
+use crate::thumbs::ThumbCache;
 use crate::video::Player;
 
 pub struct App {
@@ -91,6 +97,23 @@ pub struct App {
     slideshow_seen_index: usize,
     undo_stack: Vec<Deleted>,
     include_subfolders: bool,
+    anim: Option<AnimPlayer>,
+    show_keybinds: bool,
+    thumbs: ThumbCache,
+    thumb_mode: ThumbMode,
+    /// 0 = small, 1 = medium (default), 2 = large.
+    thumb_size: usize,
+    thumb_cols: usize,
+    thumb_scroll_y: f32,
+    thumb_view_h: f32,
+    /// The selection the list was last scrolled for; `usize::MAX` forces a re-centre.
+    thumb_last_index: usize,
+    thumb_zoom_at: f64,
+    /// The first visible item, remembered so a size change can keep the list in place.
+    thumb_anchor: usize,
+    thumb_restore_anchor: Option<usize>,
+    /// When the list last moved; sharper thumbnails wait until it has rested.
+    thumb_scroll_moved_at: f64,
 }
 
 impl App {
@@ -103,7 +126,7 @@ impl App {
             filter: settings.filter,
             index: 0,
             status: "Open a folder to begin.".into(),
-            loader: Loader::new(ctx, WORKERS),
+            loader: Loader::new(ctx.clone(), WORKERS, decode_image),
             cache: HashMap::new(),
             failed: HashSet::new(),
             last_wanted: Vec::new(),
@@ -128,6 +151,19 @@ impl App {
             slideshow_seen_index: 0,
             undo_stack: Vec::new(),
             include_subfolders: settings.include_subfolders,
+            anim: None,
+            show_keybinds: false,
+            thumbs: ThumbCache::new(ctx.clone()),
+            thumb_mode: ThumbMode::Docked,
+            thumb_size: 1,
+            thumb_cols: 1,
+            thumb_scroll_y: 0.0,
+            thumb_view_h: 0.0,
+            thumb_last_index: usize::MAX,
+            thumb_zoom_at: 0.0,
+            thumb_anchor: 0,
+            thumb_restore_anchor: None,
+            thumb_scroll_moved_at: 0.0,
         };
         match initial {
             Some(p) => app.open_path(p),

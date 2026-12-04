@@ -51,5 +51,4 @@ gh attestation verify <downloaded-file> --repo shua-shua-jo/media-viewer
 
 - Release builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper may show a warning
   the first time you run the app.
-- The app decodes image files using third-party libraries. Keeping the app updated is the best protection
-  against malformed-file bugs.
+- The app decodes image files using the existing third-party `image` library. Animated GIF frames and thumbnails are also decoded in background workers using that same library. This adds no network activity or dependencies. Keeping the app updated is the best protection against malformed-file bugs.

@@ -45,14 +45,16 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Opens any folder and shows the photos and videos directly inside it (sorted by name by default).
 - Sort by name, date modified, or size, in either direction, from the toolbar. Name order is "natural": `img2.jpg` comes before `img10.jpg`.
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
+- Animated GIFs play and loop. Press `Space` to pause.
 - Videos: MP4, MOV, MKV, AVI, WebM, M4V. Videos open in your default player; builds made with the optional `video` feature play them inside the app ([details below](#optional-embedded-video-playback)).
+- Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
-- Remembers your last folder, filter, sort order and window size between runs ([where it's saved](#saved-settings)).
+- Remembers your last folder, filter, sort order, subfolder setting and window size between runs ([where it's saved](#saved-settings)).
 
 **Opening files**
 - Open a folder, or a single photo or video: its folder opens with that file selected.
-- From the command line, the **Open file** button, or by dragging a file or folder onto the window.
-- Enable **Subfolders** in the toolbar to include media in nested folders; `Favorites` folders are skipped.
+- From the command line, **File → Open file**, or by dragging a file or folder onto the window.
+- Tick **View → Include subfolders** to include media in nested folders. `Favorites` and hidden folders are skipped.
 - Photos taken in portrait mode display upright (JPEG and WebP orientation data is applied).
 
 **Favorites**
@@ -71,16 +73,19 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Each photo remembers its rotation while the app is open.
 
 **Fullscreen and Slideshow**
-- Switch to fullscreen mode to enjoy photos without window borders or distractions. Toggle fullscreen using the toolbar button or `F11`.
+- Switch to fullscreen mode to enjoy photos without window borders or distractions. Toggle fullscreen from the **View** menu or with `F11`.
 - Start a slideshow to automatically cycle through photos in the current folder or filtered view.
 - Videos are automatically skipped during slideshows.
-- Press `S` to start or stop the slideshow.
+- Press `S` (or use **View → Start slideshow**) to start or stop the slideshow. Choose the interval under **View → Slideshow interval**.
 - Press `Esc` to exit fullscreen mode.
 
 **Delete**
 - Sends the file to the Recycle Bin / Trash, so it can be recovered.
 - A copy in `Favorites`, if there is one, is left alone.
-- You can undo the deletion of up to 5 photos or videos.
+- Undo with `Ctrl+Z` or the **Undo** button, for up to 5 deleted files (Windows and Linux only).
+
+**Help**
+- **File → Keybinds** (or `F1`) shows every keyboard shortcut.
 
 **Performance**
 - Images are decoded on background threads, and the next few photos are preloaded, so moving between photos feels instant.
@@ -88,15 +93,17 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 
 ## Screenshots
 
+The screenshots below show favorites, zoom, opening files, and optional embedded video playback. The thumbnail panel and full-window grid are not pictured yet.
+
 <table>
   <tr>
     <td align="center">
       <img src="docs/screenshots/favorites.png" alt="A favorited photo with the filled heart and the Favorites filter selected" width="400"><br>
-      <em>Favorite photos with the heart, then filter by them</em>
+      <em>Favorite photos, then filter the view to show them</em>
     </td>
     <td align="center">
       <img src="docs/screenshots/zoom.png" alt="A photo zoomed in, with the zoom slider and percentage in the bottom bar" width="400"><br>
-      <em>Zoom with the wheel or slider, drag to pan</em>
+      <em>Zoom with the wheel or slider, then drag to pan</em>
     </td>
   </tr>
   <tr>
@@ -151,7 +158,7 @@ gh attestation verify <downloaded-file> --repo shua-shua-jo/media-viewer
 
 ## Usage
 
-Start the app and click **Open folder** or **Open file**, drag a file or folder onto the window, or pass a path on the command line:
+Start the app and use **File → Open folder** or **File → Open file**, drag a file or folder onto the window, or pass a path on the command line:
 
 ```text
 media-viewer photo.jpg           # opens the photo's folder, starting at photo.jpg
@@ -162,7 +169,7 @@ media-viewer "D:\Photos"         # opens a folder
 
 ### Saved settings
 
-With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order and window size (not the window position) in a small text file:
+With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting and window size (not the window position) in a small text file:
 
 | OS | File |
 |---|---|
@@ -182,11 +189,15 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `Delete` | Move to Recycle Bin / Trash |
 | `+` / `-` | Zoom in / out |
 | `0` | Reset zoom to fit |
-| `Space` | Play / pause (embedded video builds only) |
+| `Space` | Play / pause (videos in builds with video, and animated GIFs) |
 | `F11` | Toggle fullscreen mode |
-| `Esc` | Exit fullscreen |
+| `Esc` | Close the Keybinds window, or exit fullscreen |
 | `S` | Start / stop slideshow |
-| `Ctrl+Z` | Undo delete |
+| `Ctrl+Z` | Undo delete (Windows and Linux) |
+| `F1` | Show / hide the Keybinds window |
+| `T` | Show / hide thumbnail panel |
+| `↑` / `↓` | Move up / down in the thumbnails |
+| `Enter` | Open the selected thumbnail (grid) |
 
 Shortcuts are paused while you're typing in the number box.
 
@@ -276,6 +287,7 @@ media-viewer/
 ├── assets/
 │   └── icon.png              window icon (required)
 ├── docs/
+│   ├── banner.png            header image
 │   └── screenshots/          images used in this README
 ├── .github/
 │   ├── workflows/            CI, security audit and release automation
@@ -287,7 +299,10 @@ media-viewer/
     ├── loader.rs             background image decoding
     ├── widgets.rs            zoomable image area, heart and arrow buttons
     ├── settings.rs           remembered settings (loading, saving, file format)
+    ├── recycle.rs            Recycle Bin: delete and restore
     ├── tests.rs              unit tests for scanning, sorting and filter rules
+    ├── animation.rs          animated GIF player
+    ├── thumbs.rs             thumbnails for the side panel and the grid
     ├── app/
     │   ├── mod.rs            app state, opening folders, filtering
     │   ├── preload.rs        texture cache and preloading
@@ -297,10 +312,14 @@ media-viewer/
     │   ├── view.rs           per-frame UI, status bar, image area
     │   ├── video_view.rs     shows the current video (embedded player or fallback)
     │   ├── open.rs           opening a file or folder, drag and drop
+    │   ├── subfolders.rs     rescanning with subfolders, relative paths
+    │   ├── undo.rs           undo delete
     │   ├── persist.rs        saves settings while the app runs
     │   ├── tests.rs          unit tests for navigation, filtering and opening
     │   ├── fullscreen.rs     fullscreen window management and toggle actions
-    │   └── slideshow.rs      automatic photo navigation and slideshow controls
+    │   ├── slideshow.rs      automatic photo navigation and slideshow controls
+    │   ├── gif_view.rs       keeps an animated-GIF player running
+    │   └── thumb_panel.rs    thumbnail side panel
     └── video/                optional embedded video player
         ├── mod.rs            picks the real player or the stand-in
         ├── player.rs         FFmpeg decoding and playback (feature `video`)
@@ -316,31 +335,51 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | Setting | Default | What it does |
 |---|---|---|
 | `FAV_DIR` | `"Favorites"` | Name of the favorites subfolder |
-| `MAX_TEXTURE_SIDE` | `4096` | Photos larger than this are downscaled for display |
+| `IMAGE_EXTS` | `["jpg", "jpeg", "png", "gif", "webp", "bmp"]` | Supported image file extensions |
+| `VIDEO_EXTS` | `["mp4", "mov", "mkv", "avi", "webm", "m4v"]` | Supported video file extensions |
+| `MAX_TEXTURE_SIDE` | `4096` | Images larger than this in either dimension are downscaled before upload to the GPU |
 | `PRELOAD_AHEAD` / `PRELOAD_BEHIND` | `2` / `1` | How many neighbors are decoded in advance |
 | `WORKERS` | `2` | Background decoder threads |
 | `MIN_ZOOM` / `MAX_ZOOM` | `0.2` / `8.0` | Zoom range (relative to fit-to-window) |
+| `ZOOM_STEP` | `1.25` | Multiplier used by zoom buttons and the `+` / `-` keys |
 | `SCROLL_ZOOM_SPEED` | `0.002` | Mouse wheel zoom speed |
-| `HEART_RED` | light red | Color of a favorited heart |
-| `MIN_WINDOW_WIDTH` / `MIN_WINDOW_HEIGHT` | `600` / `400` | Smallest window size |
+| `HEART_RED` | `rgb(255, 120, 140)` | Light red color used for a favorited heart |
+| `MIN_WINDOW_WIDTH` / `MIN_WINDOW_HEIGHT` | `600.0` / `400.0` | Smallest window size in points |
 | `VIDEO_MAX_WIDTH` | `1920` | Videos wider than this are scaled down while decoding |
 | `VIDEO_AUTOPLAY` | `true` | Start playing as soon as a video opens |
 | `VIDEO_QUEUE_LEN` | `3` | Decoded frames kept waiting in memory |
+| `SLIDESHOW_CHOICES` | `[2, 3, 5, 10, 30]` | Available slideshow intervals, in seconds |
+| `SLIDESHOW_DEFAULT_SECS` | `3` | Default slideshow interval, in seconds |
+| `UNDO_LIMIT` | `5` | Maximum number of deleted files that can be undone |
+| `MAX_SCAN_DEPTH` / `MAX_SCAN_FILES` | `12` / `100000` | Maximum subfolder depth and number of files listed |
+| `GIF_QUEUE_LEN` | `3` | Decoded GIF frames kept waiting in memory |
+| `THUMB_WORKERS` | `2` | Number of background decoder threads for thumbnails |
+| `THUMB_MAX_SIDE` | `256` | Maximum width or height of a thumbnail (pixels) |
+| `THUMB_CACHE_MAX` | `150` | Maximum number of thumbnails to keep in memory (least recently used are evicted first) |
+| `THUMB_UPLOADS_PER_FRAME` | `6` | Maximum number of thumbnails uploaded to the GPU per frame |
+| `THUMB_SHARP_MAX_SIDE` | `640` | Maximum width or height of sharper thumbnails loaded after scrolling pauses (pixels) |
+| `THUMB_SHARP_CACHE_MAX` | `24` | Maximum number of sharper thumbnails to keep in memory |
+| `THUMB_SHARP_DELAY_SECS` | `0.35` | How long scrolling or resizing must pause before sharper thumbnails load (seconds) |
+| `THUMB_PANEL_WIDTH` | `272.0` | Fixed width of the docked thumbnail panel, in points |
 
 Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48 MB for a 12-megapixel photo). Lower the preload numbers if memory matters more than speed.
 
 ## Known limitations
 
 - Videos open in your default player unless the app was built with the optional `video` feature, which is picture only (no audio yet).
-- Animated GIFs show only their first frame.
+- Animated WebP and APNG files show only their first frame.
+- Videos show a generic icon in the thumbnails.
+- The grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
 - Favorites added or removed outside the app aren't noticed until you reopen the folder.
-- Subfolders are shown only when you tick Subfolders (up to 100,000 files, 12 levels deep)
+- Subfolders are shown only when you tick **View → Include subfolders** (up to 100,000 files, 12 levels deep). Large scans can briefly freeze the window.
+- Favorites are tracked per opened folder: a favorite made while browsing a subfolder directly lives in that subfolder's own `Favorites` folder.
 - Each file opened from Windows Explorer starts a new window.
 - "Date" sorting uses the file's last-modified time, not the date a photo was taken.
 - The window size is remembered, but not its position.
 - Slideshows display photos only; video files are skipped.
-- Undo delete isn't available on macOS
+- Undo delete isn't available on macOS.
+- The slideshow interval isn't remembered between runs.
 
 ## Security and changelog
 
