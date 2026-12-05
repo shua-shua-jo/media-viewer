@@ -15,7 +15,7 @@ pub fn draw_zoomable(
     pan: &mut egui::Vec2,
 ) {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-    let tex_size = tex.size_vec2();
+    let tex_size = tex.resolution_vec2();
     // Scale that makes the whole image fit (never enlarges small images past 100% when "fit").
     let fit = (rect.width() / tex_size.x)
         .min(rect.height() / tex_size.y)
