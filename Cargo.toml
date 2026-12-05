@@ -26,3 +26,16 @@ winresource = "0.1.34"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Everyday runs (`cargo run`): your own code rebuilds quickly, but dependencies are optimized,
+# so image decoding and egui don't crawl in debug builds.
+[profile.dev.package."*"]
+opt-level = 2
+
+# `cargo run --profile fast`: close to release speed with much quicker rebuilds.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
