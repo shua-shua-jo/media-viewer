@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+- Updated to egui 0.38.
+
 ## [1.3.0] - 2026-12-05
 
 ### Added
