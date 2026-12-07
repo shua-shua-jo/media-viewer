@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::config::SLIDESHOW_DEFAULT_SECS;
 use crate::media::{Filter, Sort};
 
 /// Window sizes outside this range (in points) are treated as corrupt and ignored.
@@ -26,6 +27,7 @@ pub struct Settings {
     pub maximized: bool,
     /// Also show photos and videos found in subfolders.
     pub include_subfolders: bool,
+    pub slideshow_interval: u32,
 }
 
 impl Default for Settings {
@@ -37,6 +39,7 @@ impl Default for Settings {
             window_size: None,
             maximized: false,
             include_subfolders: false,
+            slideshow_interval: SLIDESHOW_DEFAULT_SECS,
         }
     }
 }
@@ -87,6 +90,7 @@ impl Settings {
         }
         out.push_str(&format!("maximized={}\n", self.maximized));
         out.push_str(&format!("subfolders={}\n", self.include_subfolders));
+        out.push_str(&format!("slideshow_interval={}\n", self.slideshow_interval));
         out
     }
 }
@@ -122,6 +126,13 @@ fn parse(text: &str) -> Settings {
             "window_height" => height = value.trim().parse::<u32>().ok(),
             "maximized" => s.maximized = value.trim() == "true",
             "subfolders" => s.include_subfolders = value.trim() == "true",
+            "slideshow_interval" => {
+                s.slideshow_interval = value
+                    .trim()
+                    .parse::<u32>()
+                    .ok()
+                    .unwrap_or(SLIDESHOW_DEFAULT_SECS);
+            }
             _ => {} // unknown keys (for example from a newer version) are ignored
         }
     }
@@ -209,6 +220,7 @@ mod tests {
             window_size: Some((1100, 720)),
             maximized: true,
             include_subfolders: true,
+            slideshow_interval: SLIDESHOW_DEFAULT_SECS,
         }
     }
 

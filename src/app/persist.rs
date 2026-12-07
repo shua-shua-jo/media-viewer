@@ -62,6 +62,7 @@ impl App {
             } else {
                 maximized
             },
+            slideshow_interval: self.slideshow_secs,
         }
     }
 }
