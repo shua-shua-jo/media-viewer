@@ -107,7 +107,7 @@ impl ThumbCache {
                 // Only thumbnails that were actually shrunk can get sharper; a small photo already
                 // has all of its detail.
                 let was_shrunk = self.entries.get(path).is_some_and(|e| {
-                    let [w, h] = e.texture.size();
+                    let [w, h] = e.texture.resolution();
                     w.max(h) >= THUMB_MAX_SIDE as usize
                 });
                 if was_shrunk {
@@ -279,7 +279,7 @@ mod tests {
         let thumb = decode_thumbnail(&path, 0).unwrap();
 
         assert_eq!(
-            thumb.size,
+            thumb.resolution(),
             [THUMB_MAX_SIDE as usize, (THUMB_MAX_SIDE / 2) as usize]
         );
         std::fs::remove_dir_all(&dir).unwrap();
@@ -294,8 +294,8 @@ mod tests {
         image::RgbImage::new(100, 50).save(&small).unwrap();
 
         // size class 6 = 384 pixels on the long side
-        assert_eq!(decode_thumbnail(&big, 6).unwrap().size, [384, 192]);
-        assert_eq!(decode_thumbnail(&small, 6).unwrap().size, [100, 50]);
+        assert_eq!(decode_thumbnail(&big, 6).unwrap().resolution(), [384, 192]);
+        assert_eq!(decode_thumbnail(&small, 6).unwrap().resolution(), [100, 50]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -349,9 +349,9 @@ mod tests {
         cache.insert(&ctx, path.clone(), image_of(2));
         cache.insert_sharp(&ctx, path.clone(), 3, image_of(4));
 
-        assert_eq!(cache.get(&path, 0).unwrap().size(), [2, 2]); // no upgrade wanted
-        assert_eq!(cache.get(&path, 3).unwrap().size(), [4, 4]); // exactly sharp enough
-        assert_eq!(cache.get(&path, 2).unwrap().size(), [4, 4]); // sharper than needed is fine
-        assert_eq!(cache.get(&path, 5).unwrap().size(), [2, 2]); // not sharp enough: use the small one
+        assert_eq!(cache.get(&path, 0).unwrap().resolution(), [2, 2]); // no upgrade wanted
+        assert_eq!(cache.get(&path, 3).unwrap().resolution(), [4, 4]); // exactly sharp enough
+        assert_eq!(cache.get(&path, 2).unwrap().resolution(), [4, 4]); // sharper than needed is fine
+        assert_eq!(cache.get(&path, 5).unwrap().resolution(), [2, 2]); // not sharp enough: use the small one
     }
 }
