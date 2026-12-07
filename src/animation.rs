@@ -318,12 +318,12 @@ mod tests {
         let player = AnimPlayer::open(&path, 0, &egui::Context::default());
         let frames: Vec<AnimFrame> = (0..4).map(|_| next_frame(&player)).collect();
 
-        assert_eq!(frames[0].image.size, [4, 4]);
+        assert_eq!(frames[0].image.resolution(), [4, 4]);
         assert_eq!(frames[0].delay, Duration::from_millis(100));
-        assert_ne!(frames[0].image.pixels[0], frames[1].image.pixels[0]);
-        assert_ne!(frames[1].image.pixels[0], frames[2].image.pixels[0]);
+        assert_ne!(frames[0].image.pixels()[0], frames[1].image.pixels()[0]);
+        assert_ne!(frames[1].image.pixels()[0], frames[2].image.pixels()[0]);
         // The fourth frame is the first one again: the GIF looped.
-        assert_eq!(frames[3].image.pixels[0], frames[0].image.pixels[0]);
+        assert_eq!(frames[3].image.pixels()[0], frames[0].image.pixels()[0]);
 
         drop(player);
         std::fs::remove_dir_all(&dir).unwrap();
@@ -365,7 +365,7 @@ mod tests {
         let player = AnimPlayer::open(&path, 1, &egui::Context::default());
         let frame = next_frame(&player);
 
-        assert_eq!(frame.image.size, [2, 6]); // 6x2 turned a quarter turn
+        assert_eq!(frame.image.resolution(), [2, 6]); // 6x2 turned a quarter turn
 
         drop(player);
         std::fs::remove_dir_all(&dir).unwrap();
