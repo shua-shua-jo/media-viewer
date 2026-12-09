@@ -10,7 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use crate::config::SLIDESHOW_DEFAULT_SECS;
+use crate::config::{SLIDESHOW_CHOICES, SLIDESHOW_DEFAULT_SECS};
 use crate::media::{Filter, Sort};
 
 /// Window sizes outside this range (in points) are treated as corrupt and ignored.
@@ -131,6 +131,7 @@ fn parse(text: &str) -> Settings {
                     .trim()
                     .parse::<u32>()
                     .ok()
+                    .filter(|seconds| SLIDESHOW_CHOICES.contains(seconds))
                     .unwrap_or(SLIDESHOW_DEFAULT_SECS);
             }
             _ => {} // unknown keys (for example from a newer version) are ignored
@@ -240,7 +241,7 @@ mod tests {
     #[test]
     fn invalid_values_fall_back_to_the_defaults() {
         let s = parse(
-            "filter=banana\nsort=sideways\nwindow_width=5\nwindow_height=700\nmaximized=maybe\n",
+            "filter=banana\nsort=sideways\nwindow_width=5\nwindow_height=700\nmaximized=maybe\nslideshow_interval=0\n",
         );
         assert_eq!(s, Settings::default());
     }
