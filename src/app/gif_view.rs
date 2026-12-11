@@ -1,9 +1,9 @@
-//! Keeps an animated-GIF player running for the current file when it is a GIF.
+//! Keeps an animation player running for the current file when it might be an animated GIF, WebP or PNG.
 
 use eframe::egui;
 
 use super::App;
-use crate::animation::{AnimPlayer, is_gif};
+use crate::animation::{AnimPlayer, animation_format};
 use crate::media::{Kind, Media};
 
 impl App {
@@ -11,13 +11,9 @@ impl App {
     /// then lets it advance. The still first frame (from the normal image loader) is shown until
     /// the player has its first frame, so there is never a blank gap.
     pub(super) fn update_animation(&mut self, ctx: &egui::Context, current: &Option<Media>) {
-        if self.photo_hidden() {
-            self.anim = None;
-            return;
-        }
         let want = current
             .as_ref()
-            .filter(|m| m.kind == Kind::Image && is_gif(&m.path))
+            .filter(|m| m.kind == Kind::Image && animation_format(&m.path).is_some())
             .map(|m| self.key_for(m));
 
         match want {

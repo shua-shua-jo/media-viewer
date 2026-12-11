@@ -1,4 +1,4 @@
-//! Animated GIF playback.
+//! Animated GIF, WebP and APNG playback.
 //!
 //! A background thread decodes the GIF frame by frame and sends the frames over a small bounded
 //! channel; the UI thread shows each one for its own delay and uploads it to a single texture.
@@ -16,7 +16,9 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use image::codecs::gif::GifDecoder;
-use image::{AnimationDecoder, DynamicImage, Frame};
+use image::codecs::png::PngDecoder;
+use image::codecs::webp::WebPDecoder;
+use image::{AnimationDecoder, DynamicImage, Frame, Frames};
 
 use crate::config::{GIF_QUEUE_LEN, MAX_TEXTURE_SIDE};
 
@@ -28,6 +30,27 @@ pub fn is_gif(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// The animated formats we can play.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AnimFormat {
+    Gif,
+    WebP,
+    /// Animated PNG (APNG), which uses the ordinary `.png` extension.
+    Png,
+}
+
+/// Which animated format `path` could be, judging by its extension. PNG and WebP files are usually
+/// still images, so for those the decoder thread checks the file and reports back if it isn't animated.
+pub fn animation_format(path: &Path) -> Option<AnimFormat> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    match ext.as_str() {
+        "gif" => Some(AnimFormat::Gif),
+        "webp" => Some(AnimFormat::WebP),
+        "png" => Some(AnimFormat::Png),
+        _ => None,
+    }
+}
+
 struct AnimFrame {
     image: egui::ColorImage,
     delay: Duration,
@@ -35,6 +58,8 @@ struct AnimFrame {
 
 enum Msg {
     Frame(AnimFrame),
+    /// The file is a still image after all (a normal PNG or WebP): nothing to play.
+    NotAnimated,
     Error(String),
 }
 
@@ -127,6 +152,10 @@ impl AnimPlayer {
                         }
                     }
                 }
+                Ok(Msg::NotAnimated) => {
+                    self.finished = true; // the ordinary still image stays on screen
+                    return;
+                }
                 Ok(Msg::Error(e)) => {
                     self.error = Some(e);
                     return;
@@ -156,8 +185,10 @@ impl Drop for AnimPlayer {
 // ---------------------------------------------------------------------------------------------
 
 enum Pass {
-    /// Reached the end of the GIF after this many frames.
+    /// Reached the end of the animation after this many frames.
     Finished { frames: usize },
+    /// A PNG or WebP that has no animation in it.
+    NotAnimated,
     /// The player was closed.
     Stopped,
 }
@@ -169,9 +200,17 @@ fn decode_thread(
     stop: Arc<AtomicBool>,
     ctx: egui::Context,
 ) {
+    let Some(format) = animation_format(&path) else {
+        return;
+    };
     loop {
-        match decode_pass(&path, rotation, &tx, &stop, &ctx) {
-            // A one-frame GIF isn't animated: show it once and stop.
+        match decode_pass(&path, rotation, format, &tx, &stop, &ctx) {
+            Ok(Pass::NotAnimated) => {
+                let _ = tx.send(Msg::NotAnimated);
+                ctx.request_repaint();
+                return;
+            }
+            // A one-frame animation isn't animated: show it once and stop.
             Ok(Pass::Finished { frames }) if frames <= 1 => return,
             Ok(Pass::Finished { .. }) => {} // loop: decode again from the start
             Ok(Pass::Stopped) => return,
@@ -187,15 +226,47 @@ fn decode_thread(
 fn decode_pass(
     path: &Path,
     rotation: u8,
+    format: AnimFormat,
     tx: &SyncSender<Msg>,
     stop: &AtomicBool,
     ctx: &egui::Context,
 ) -> Result<Pass, String> {
     let file = File::open(path).map_err(|e| e.to_string())?;
-    let decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| e.to_string())?;
+    let reader = BufReader::new(file);
 
-    let mut frames = 0usize;
-    for frame in decoder.into_frames() {
+    match format {
+        AnimFormat::Gif => {
+            let decoder = GifDecoder::new(reader).map_err(|e| e.to_string())?;
+            send_frames(decoder.into_frames(), rotation, tx, stop, ctx)
+        }
+        AnimFormat::WebP => {
+            let decoder = WebPDecoder::new(reader).map_err(|e| e.to_string())?;
+            if !decoder.has_animation() {
+                return Ok(Pass::NotAnimated);
+            }
+            send_frames(decoder.into_frames(), rotation, tx, stop, ctx)
+        }
+        AnimFormat::Png => {
+            let decoder = PngDecoder::new(reader).map_err(|e| e.to_string())?;
+            if !decoder.is_apng().map_err(|e| e.to_string())? {
+                return Ok(Pass::NotAnimated);
+            }
+            let apng = decoder.apng().map_err(|e| e.to_string())?;
+            send_frames(apng.into_frames(), rotation, tx, stop, ctx)
+        }
+    }
+}
+
+/// Sends every frame of one pass through the animation, stopping early if the player is closed.
+fn send_frames(
+    frames: Frames<'_>,
+    rotation: u8,
+    tx: &SyncSender<Msg>,
+    stop: &AtomicBool,
+    ctx: &egui::Context,
+) -> Result<Pass, String> {
+    let mut count = 0usize;
+    for frame in frames {
         if stop.load(Ordering::Relaxed) {
             return Ok(Pass::Stopped);
         }
@@ -206,9 +277,9 @@ fn decode_pass(
             return Ok(Pass::Stopped); // the player was dropped
         }
         ctx.request_repaint();
-        frames += 1;
+        count += 1;
     }
-    Ok(Pass::Finished { frames })
+    Ok(Pass::Finished { frames: count })
 }
 
 /// How long to show a frame. Browsers treat very short delays (including 0) as 100 ms, so we do too.
@@ -274,6 +345,7 @@ mod tests {
         match player.rx.recv_timeout(Duration::from_secs(5)) {
             Ok(Msg::Frame(f)) => f,
             Ok(Msg::Error(e)) => panic!("decode error: {e}"),
+            Ok(Msg::NotAnimated) => panic!("not animated"),
             Err(e) => panic!("no frame arrived: {e}"),
         }
     }
@@ -367,6 +439,127 @@ mod tests {
 
         assert_eq!(frame.image.resolution(), [2, 6]); // 6x2 turned a quarter turn
 
+        drop(player);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    // Tiny files made with an independent encoder (Pillow) and checked there: a 2-frame APNG
+    // (red, green), a 3-frame animated WebP (red, green, blue), and a still WebP.
+    const APNG_2_FRAMES: &[u8] = &[
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x08, 0x06, 0x00, 0x00, 0x00, 0xa9,
+        0xf1, 0x9e, 0x7e, 0x00, 0x00, 0x00, 0x08, 0x61, 0x63, 0x54, 0x4c, 0x00, 0x00, 0x00, 0x02,
+        0x00, 0x00, 0x00, 0x00, 0xf3, 0x8d, 0x93, 0x70, 0x00, 0x00, 0x00, 0x1a, 0x66, 0x63, 0x54,
+        0x4c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x0a, 0x00, 0x00, 0x57, 0x72, 0x03,
+        0xe1, 0x00, 0x00, 0x00, 0x15, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xfc, 0xcf, 0xc0,
+        0xf0, 0x9f, 0x01, 0x09, 0x30, 0x31, 0xa0, 0x01, 0xc2, 0x02, 0x00, 0x83, 0xd1, 0x02, 0x06,
+        0x02, 0x90, 0xef, 0x58, 0x00, 0x00, 0x00, 0x1a, 0x66, 0x63, 0x54, 0x4c, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x0a, 0x00, 0x00, 0xcc, 0x01, 0xe9, 0x35, 0x00, 0x00, 0x00,
+        0x19, 0x66, 0x64, 0x41, 0x54, 0x00, 0x00, 0x00, 0x02, 0x78, 0x9c, 0x63, 0x64, 0xf8, 0xcf,
+        0xf0, 0x9f, 0x01, 0x09, 0x30, 0x31, 0xa0, 0x01, 0xc2, 0x02, 0x00, 0x82, 0xd2, 0x02, 0x06,
+        0x4c, 0x70, 0x9d, 0xa6, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
+        0x82,
+    ];
+    const WEBP_3_FRAMES: &[u8] = &[
+        0x52, 0x49, 0x46, 0x46, 0xb4, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
+        0x58, 0x0a, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x00,
+        0x41, 0x4e, 0x49, 0x4d, 0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41,
+        0x4e, 0x4d, 0x46, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00,
+        0x00, 0x03, 0x00, 0x00, 0x64, 0x00, 0x00, 0x02, 0x56, 0x50, 0x38, 0x4c, 0x0f, 0x00, 0x00,
+        0x00, 0x2f, 0x03, 0xc0, 0x00, 0x00, 0x07, 0x10, 0xfd, 0x8f, 0xfe, 0x07, 0x22, 0xa2, 0xff,
+        0x01, 0x00, 0x41, 0x4e, 0x4d, 0x46, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x00, 0x64, 0x00, 0x00, 0x00, 0x56, 0x50, 0x38, 0x4c,
+        0x0f, 0x00, 0x00, 0x00, 0x2f, 0x03, 0xc0, 0x00, 0x00, 0x07, 0xd0, 0xff, 0x88, 0xfe, 0x07,
+        0x22, 0xa2, 0xff, 0x01, 0x00, 0x41, 0x4e, 0x4d, 0x46, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x03, 0x00, 0x00, 0x64, 0x00, 0x00, 0x00, 0x56,
+        0x50, 0x38, 0x4c, 0x0f, 0x00, 0x00, 0x00, 0x2f, 0x03, 0xc0, 0x00, 0x00, 0x07, 0x10, 0xd1,
+        0xff, 0xfe, 0x07, 0x22, 0xa2, 0xff, 0x01, 0x00,
+    ];
+    const WEBP_STILL: &[u8] = &[
+        0x52, 0x49, 0x46, 0x46, 0x1c, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50, 0x56, 0x50, 0x38,
+        0x4c, 0x0f, 0x00, 0x00, 0x00, 0x2f, 0x03, 0xc0, 0x00, 0x00, 0x07, 0x10, 0xfd, 0x8f, 0xfe,
+        0x07, 0x22, 0xa2, 0xff, 0x01, 0x00,
+    ];
+
+    fn write_bytes(path: &Path, bytes: &[u8]) {
+        std::fs::write(path, bytes).unwrap();
+    }
+
+    #[test]
+    fn picks_the_animation_format_from_the_extension() {
+        assert_eq!(animation_format(Path::new("a.gif")), Some(AnimFormat::Gif));
+        assert_eq!(
+            animation_format(Path::new("a.WEBP")),
+            Some(AnimFormat::WebP)
+        );
+        assert_eq!(animation_format(Path::new("a.png")), Some(AnimFormat::Png));
+        assert_eq!(animation_format(Path::new("a.jpg")), None);
+        assert_eq!(animation_format(Path::new("png")), None);
+    }
+
+    #[test]
+    fn plays_an_animated_png_and_loops() {
+        let dir = temp_dir("apng");
+        let path = dir.join("t.png");
+        write_bytes(&path, APNG_2_FRAMES);
+
+        let player = AnimPlayer::open(&path, 0, &egui::Context::default());
+        let frames: Vec<AnimFrame> = (0..3).map(|_| next_frame(&player)).collect();
+
+        assert_ne!(frames[0].image.pixels()[0], frames[1].image.pixels()[0]);
+        assert_eq!(frames[2].image.pixels()[0], frames[0].image.pixels()[0]); // looped
+
+        drop(player);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn plays_an_animated_webp_and_loops() {
+        let dir = temp_dir("awebp");
+        let path = dir.join("t.webp");
+        write_bytes(&path, WEBP_3_FRAMES);
+
+        let player = AnimPlayer::open(&path, 0, &egui::Context::default());
+        let frames: Vec<AnimFrame> = (0..4).map(|_| next_frame(&player)).collect();
+
+        assert_ne!(frames[0].image.pixels()[0], frames[1].image.pixels()[0]);
+        assert_ne!(frames[1].image.pixels()[0], frames[2].image.pixels()[0]);
+        assert_eq!(frames[3].image.pixels()[0], frames[0].image.pixels()[0]); // looped
+
+        drop(player);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_still_png_is_reported_as_not_animated() {
+        let dir = temp_dir("stillpng");
+        let path = dir.join("still.png");
+        image::RgbImage::new(4, 4).save(&path).unwrap();
+
+        let player = AnimPlayer::open(&path, 0, &egui::Context::default());
+
+        assert!(matches!(
+            player.rx.recv_timeout(Duration::from_secs(5)),
+            Ok(Msg::NotAnimated)
+        ));
+        drop(player);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_still_webp_is_reported_as_not_animated() {
+        let dir = temp_dir("stillwebp");
+        let path = dir.join("still.webp");
+        write_bytes(&path, WEBP_STILL);
+
+        let player = AnimPlayer::open(&path, 0, &egui::Context::default());
+
+        assert!(matches!(
+            player.rx.recv_timeout(Duration::from_secs(5)),
+            Ok(Msg::NotAnimated)
+        ));
         drop(player);
         std::fs::remove_dir_all(&dir).unwrap();
     }
