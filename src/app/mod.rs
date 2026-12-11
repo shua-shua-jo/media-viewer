@@ -35,7 +35,6 @@ use eframe::egui;
 use thumb_panel::ThumbMode;
 
 use crate::animation::AnimPlayer;
-use crate::config::SLIDESHOW_DEFAULT_SECS;
 use crate::config::WORKERS;
 use crate::loader::decode_image;
 use crate::loader::{Key, Loader};
@@ -146,7 +145,7 @@ impl App {
             fullscreen: false,
             fullscreen_hint_until: None,
             slideshow: false,
-            slideshow_secs: SLIDESHOW_DEFAULT_SECS,
+            slideshow_secs: settings.slideshow_secs,
             slideshow_next: Instant::now(),
             slideshow_seen_index: 0,
             undo_stack: Vec::new(),

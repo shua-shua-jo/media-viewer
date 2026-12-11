@@ -55,6 +55,7 @@ impl App {
             filter: self.filter,
             sort: self.sort,
             include_subfolders: self.include_subfolders,
+            slideshow_secs: self.slideshow_secs,
             window_size,
             // While fullscreen the "maximized" flag isn't meaningful; keep what was saved before.
             maximized: if fullscreen {
