@@ -79,10 +79,10 @@ impl Settings {
     fn to_text(&self) -> String {
         let mut out =
             String::from("# Media Viewer settings. Safe to delete; the app recreates it.\n");
-        if let Some(folder) = self.last_folder.as_ref().and_then(|p| p.to_str()) {
-            if !folder.contains('\n') {
-                out.push_str(&format!("last_folder={folder}\n"));
-            }
+        if let Some(folder) = self.last_folder.as_ref().and_then(|p| p.to_str())
+            && !folder.contains('\n')
+        {
+            out.push_str(&format!("last_folder={folder}\n"));
         }
         out.push_str(&format!("filter={}\n", filter_key(self.filter)));
         out.push_str(&format!("sort={}\n", sort_key(self.sort)));

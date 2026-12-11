@@ -145,7 +145,7 @@ impl App {
             fullscreen: false,
             fullscreen_hint_until: None,
             slideshow: false,
-            slideshow_secs: settings.slideshow_interval,
+            slideshow_secs: settings.slideshow_secs,
             slideshow_next: Instant::now(),
             slideshow_seen_index: 0,
             undo_stack: Vec::new(),
