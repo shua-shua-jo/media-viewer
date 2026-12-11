@@ -18,7 +18,7 @@ const KEYBINDS: &[(&str, &str)] = &[
     ("+ / =", "Zoom in"),
     ("-", "Zoom out"),
     ("0", "Fit image to window"),
-    ("Space", "Play / pause video or animated GIF"),
+    ("Space", "Play / pause video or animated images"),
     ("S", "Start / stop slideshow"),
     ("F11", "Toggle fullscreen"),
     ("Esc", "Close this window, or exit fullscreen"),

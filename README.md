@@ -45,11 +45,11 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Opens any folder and shows the photos and videos directly inside it (sorted by name by default).
 - Sort by name, date modified, or size, in either direction, from the toolbar. Name order is "natural": `img2.jpg` comes before `img10.jpg`.
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
-- Animated GIFs play and loop. Press `Space` to pause.
+- Animated GIF, WebP, and APNG images play and loop. Press `Space` to pause.
 - Videos: MP4, MOV, MKV, AVI, WebM, M4V. Videos open in your default player; builds made with the optional `video` feature play them inside the app ([details below](#optional-embedded-video-playback)).
 - Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
-- Remembers your last folder, filter, sort order, subfolder setting and window size between runs ([where it's saved](#saved-settings)).
+- Remembers your last folder, filter, sort order, subfolder setting, slideshow interval and window size between runs ([where it's saved](#saved-settings)).
 
 **Opening files**
 - Open a folder, or a single photo or video: its folder opens with that file selected.
@@ -169,7 +169,7 @@ media-viewer "D:\Photos"         # opens a folder
 
 ### Saved settings
 
-With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting and window size (not the window position) in a small text file:
+With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting, slideshow interval and window size (not the window position) in a small text file:
 
 | OS | File |
 |---|---|
@@ -189,7 +189,7 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `Delete` | Move to Recycle Bin / Trash |
 | `+` / `-` | Zoom in / out |
 | `0` | Reset zoom to fit |
-| `Space` | Play / pause (videos in builds with video, and animated GIFs) |
+| `Space` | Play / pause (videos in builds with video, and animated images) |
 | `F11` | Toggle fullscreen mode |
 | `Esc` | Close the Keybinds window, or exit fullscreen |
 | `S` | Start / stop slideshow |
@@ -367,7 +367,6 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 ## Known limitations
 
 - Videos open in your default player unless the app was built with the optional `video` feature, which is picture only (no audio yet).
-- Animated WebP and APNG files show only their first frame.
 - Videos show a generic icon in the thumbnails.
 - The grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
@@ -379,7 +378,6 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 - The window size is remembered, but not its position.
 - Slideshows display photos only; video files are skipped.
 - Undo delete isn't available on macOS.
-- The slideshow interval isn't remembered between runs.
 
 ## Security and changelog
 
