@@ -7,7 +7,7 @@ use super::preload::ImageState;
 use super::thumb_panel::ThumbMode;
 use crate::config::{MAX_ZOOM, MIN_ZOOM, ZOOM_STEP};
 use crate::media::{Kind, Media};
-use crate::widgets::draw_zoomable;
+use crate::widgets::{busy_indicator, draw_zoomable, loading_message};
 
 const KEYBINDS: &[(&str, &str)] = &[
     ("← / →", "Previous / next item"),
@@ -180,15 +180,20 @@ impl App {
                 ui.label(name.to_string());
                 if let Some(found) = self.scan_progress() {
                     ui.separator();
+                    busy_indicator(ui, 14.0);
                     ui.label(format!("Scanning… {found} files"));
                     if ui.small_button("Cancel").clicked() {
                         self.cancel_scan();
                     }
                 } else if !self.status.is_empty() {
                     ui.separator();
+                    if loading {
+                        busy_indicator(ui, 14.0);
+                    }
                     ui.label(format!("{}{loading_note}", self.status));
                 } else if loading {
                     ui.separator();
+                    busy_indicator(ui, 14.0);
                     ui.label("Loading…");
                 }
 
@@ -227,14 +232,18 @@ impl App {
     fn show_central(&mut self, ui: &mut egui::Ui, current: &Option<Media>, img: &ImageState) {
         egui::CentralPanel::default().show(ui, |ui| match current {
             None => {
-                let msg = if self.scan_progress().is_some() && self.all.is_empty() {
-                    "Scanning…"
-                } else if self.all.is_empty() {
-                    "No photos or videos to show."
+                if let Some(found) = self.scan_progress()
+                    && self.all.is_empty()
+                {
+                    loading_message(ui, &format!("Scanning… {found} files"));
                 } else {
-                    "Nothing matches this filter."
-                };
-                ui.centered_and_justified(|ui| ui.label(msg));
+                    let msg = if self.all.is_empty() {
+                        "No photos or videos to show."
+                    } else {
+                        "Nothing matches this filter."
+                    };
+                    ui.centered_and_justified(|ui| ui.label(msg));
+                }
             }
             Some(m) if m.kind == Kind::Image => {
                 // The current image if ready; otherwise the previous one (unless this one failed).
@@ -249,7 +258,7 @@ impl App {
                 } else if img.failed {
                     ui.centered_and_justified(|ui| ui.label("Could not load this image."));
                 } else {
-                    ui.centered_and_justified(|ui| ui.label("Loading…"));
+                    loading_message(ui, "Loading…");
                 }
             }
             Some(m) => {
