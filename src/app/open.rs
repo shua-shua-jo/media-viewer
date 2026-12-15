@@ -27,24 +27,9 @@ impl App {
             return;
         };
 
-        // A filter such as "Favorites" could hide the file we were asked to show.
         self.filter = Filter::All;
-        self.load_folder(folder);
-
-        let name = path
-            .file_name()
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_default();
-        match self.position_of(&path) {
-            Some(i) => {
-                self.index = i;
-                self.status = format!("Opened {name}.");
-            }
-            None => {
-                self.status =
-                    format!("{name} isn't a supported photo or video; showing its folder.");
-            }
-        }
+        // The file is selected (and "Opened …" shown) once the scan finishes.
+        self.start_scan(folder, Some(path), true);
     }
 
     /// Index of `path` in the visible list: the exact path first, then the file name (ignoring case).

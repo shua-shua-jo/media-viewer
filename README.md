@@ -371,7 +371,7 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 - The grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
 - Favorites added or removed outside the app aren't noticed until you reopen the folder.
-- Subfolders are shown only when you tick **View → Include subfolders** (up to 100,000 files, 12 levels deep). Large scans can briefly freeze the window.
+- Subfolders are shown only when you tick **View → Include subfolders** (up to 100,000 files, 12 levels deep).
 - Favorites are tracked per opened folder: a favorite made while browsing a subfolder directly lives in that subfolder's own `Favorites` folder.
 - Each file opened from Windows Explorer starts a new window.
 - "Date" sorting uses the file's last-modified time, not the date a photo was taken.

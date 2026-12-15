@@ -16,6 +16,7 @@ mod gif_view;
 mod open;
 mod persist;
 mod preload;
+mod scan;
 mod shortcuts;
 mod slideshow;
 mod subfolders;
@@ -32,6 +33,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use eframe::egui;
+use scan::ScanJob;
 use thumb_panel::ThumbMode;
 
 use crate::animation::AnimPlayer;
@@ -57,6 +59,10 @@ pub struct App {
     status: String,
     /// Background decoder threads.
     loader: Loader,
+    /// Kept so background threads can wake the UI.
+    ctx: egui::Context,
+    /// The folder scan in progress, if any.
+    scan: Option<ScanJob>,
     /// Ready-to-draw textures for the current image and its neighbors.
     cache: HashMap<Key, egui::TextureHandle>,
     /// Images that could not be decoded (so we don't retry every frame).
@@ -126,6 +132,8 @@ impl App {
             index: 0,
             status: "Open a folder to begin.".into(),
             loader: Loader::new(ctx.clone(), WORKERS, decode_image),
+            ctx: ctx.clone(),
+            scan: None,
             cache: HashMap::new(),
             failed: HashSet::new(),
             last_wanted: Vec::new(),
@@ -176,35 +184,9 @@ impl App {
         app
     }
 
+    /// Starts scanning `folder` in the background; the list is replaced when the scan finishes.
     fn load_folder(&mut self, folder: PathBuf) {
-        let items = match media::scan_folder(&folder, self.include_subfolders) {
-            Ok(scan) => {
-                self.status = if scan.truncated {
-                    format!(
-                        "Showing the first {} files; there are more than that.",
-                        scan.items.len()
-                    )
-                } else {
-                    format!("{} files loaded.", scan.items.len())
-                };
-                scan.items
-            }
-            Err(e) => {
-                self.status = format!("Could not read folder: {e}");
-                Vec::new()
-            }
-        };
-        self.all = items;
-        media::sort_media(&mut self.all, self.sort);
-        self.favs = media::load_favs(&folder);
-        self.folder = Some(folder);
-        self.rotations.clear();
-        self.cache.clear();
-        self.failed.clear();
-        self.last_wanted.clear();
-        self.shown = None;
-        self.index = 0;
-        self.apply_filter(None);
+        self.start_scan(folder, None, false);
     }
 
     /// Rebuilds the visible list from `all` according to `filter`.

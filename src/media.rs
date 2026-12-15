@@ -8,9 +8,10 @@ use std::io;
 use std::iter::Peekable;
 use std::path::{Path, PathBuf};
 use std::str::Chars;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
 use std::time::SystemTime;
 
-use crate::config::{FAV_DIR, IMAGE_EXTS, MAX_SCAN_DEPTH, MAX_SCAN_FILES, VIDEO_EXTS};
+use crate::config::{FAV_DIR, IMAGE_EXTS, MAX_SCAN_DEPTH, VIDEO_EXTS};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Kind {
@@ -142,23 +143,50 @@ pub struct Scan {
 /// Lists the photos and videos in `folder`, sorted by name. With `recursive`, subfolders are
 /// included too. The `Favorites` folder, hidden folders (starting with `.`) and system folders
 /// are never scanned, and links to folders are not followed (they could form loops).
+#[cfg(test)]
 pub fn scan_folder(folder: &Path, recursive: bool) -> io::Result<Scan> {
-    scan_limited(folder, recursive, MAX_SCAN_FILES)
+    scan_limited(folder, recursive, crate::config::MAX_SCAN_FILES)
 }
 
 /// Like `scan_folder`, with an explicit cap on the number of files (so tests can exercise the limit).
+#[cfg(test)]
 pub fn scan_limited(folder: &Path, recursive: bool, max_files: usize) -> io::Result<Scan> {
+    let never = AtomicBool::new(false);
+    let progress = AtomicUsize::new(0);
+    Ok(
+        scan_cancellable(folder, recursive, max_files, &never, &progress)?.unwrap_or(Scan {
+            items: Vec::new(),
+            truncated: false,
+        }),
+    )
+}
+
+/// The scanner behind `scan_limited`, for a background thread. Once `cancel` is set the scan stops
+/// and returns `Ok(None)`. `progress` is kept up to date with the number of files found so far.
+pub fn scan_cancellable(
+    folder: &Path,
+    recursive: bool,
+    max_files: usize,
+    cancel: &AtomicBool,
+    progress: &AtomicUsize,
+) -> io::Result<Option<Scan>> {
     let mut items: Vec<Media> = Vec::new();
     let mut truncated = false;
     let mut pending: Vec<(PathBuf, usize)> = vec![(folder.to_path_buf(), 0)];
 
     'scan: while let Some((dir, depth)) = pending.pop() {
+        if cancel.load(AtomicOrdering::Relaxed) {
+            return Ok(None);
+        }
         let entries = match fs::read_dir(&dir) {
             Ok(entries) => entries,
             Err(e) if depth == 0 => return Err(e), // the folder you asked for must be readable
             Err(_) => continue,                    // an unreadable subfolder is just skipped
         };
         for entry in entries.flatten() {
+            if cancel.load(AtomicOrdering::Relaxed) {
+                return Ok(None);
+            }
             let Ok(file_type) = entry.file_type() else {
                 continue;
             };
@@ -187,11 +215,12 @@ pub fn scan_limited(folder: &Path, recursive: bool, max_files: usize) -> io::Res
             media.size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
             media.modified = meta.and_then(|m| m.modified().ok());
             items.push(media);
+            progress.store(items.len(), AtomicOrdering::Relaxed);
         }
     }
 
     sort_media(&mut items, Sort::NameAsc);
-    Ok(Scan { items, truncated })
+    Ok(Some(Scan { items, truncated }))
 }
 
 /// Folders that are never scanned: our own Favorites copies, hidden and system folders.
