@@ -14,6 +14,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Updated to egui 0.38.
 - Folders are scanned in the background, with a live file count and a Cancel button, so large folders and network drives no longer freeze the window.
 
+### Fixed: 
+- Portrait phone videos no longer play sideways in the embedded player (video builds).
+
 ## [1.3.0] - 2026-12-05
 
 ### Added
