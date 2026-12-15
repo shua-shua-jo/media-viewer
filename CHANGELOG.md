@@ -8,6 +8,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 - Animated WebP and APNG (animated PNG) files now play, like GIFs. The slideshow interval is remembered between runs.
+- An animated landscape loader while photos load or folders scan.
 
 ### Changed
 - Updated to egui 0.38.

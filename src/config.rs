@@ -69,3 +69,11 @@ pub const THUMB_SHARP_DELAY_SECS: f64 = 0.35;
 /// Width of the docked thumbnail panel (points). It never changes, so the photo area doesn't jump
 /// when you pick another thumbnail size.
 pub const THUMB_PANEL_WIDTH: f32 = 272.0;
+/// The landscape loader: seconds per sun sweep and per mountain bob, and the pause between
+/// frames while it animates (33 ms is about 30 fps; use 16 for 60 fps).
+pub const LOADER_SUN_SECS: f64 = 2.0;
+pub const LOADER_MOUNTAIN_SECS: f64 = 1.1;
+pub const LOADER_FRAME_MS: u64 = 33;
+/// The busy indicator: how many dots orbit the ring, and how long one turn takes (seconds).
+pub const BUSY_DOTS: usize = 8;
+pub const BUSY_SECS_PER_TURN: f64 = 1.0;
