@@ -2,7 +2,7 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use eframe::egui;
 
@@ -129,6 +129,7 @@ fn opening_a_file_shows_its_folder_and_selects_the_file() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
 
     app.open_path(dir.join("b.jpg"));
+    app.wait_scan();
 
     assert_eq!(app.items.len(), 3);
     assert_eq!(current_name(&app), "b.jpg");
@@ -143,6 +144,7 @@ fn opening_a_file_resets_a_filter_that_would_hide_it() {
     app.filter = Filter::Favorites; // nothing is a favorite, so this would hide everything
 
     app.open_path(dir.join("a.jpg"));
+    app.wait_scan();
 
     assert!(app.filter == Filter::All);
     assert_eq!(app.items.len(), 1);
@@ -158,6 +160,7 @@ fn opening_a_folder_starts_at_the_first_item() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
 
     app.open_path(dir.clone());
+    app.wait_scan();
 
     assert_eq!(app.items.len(), 2);
     assert_eq!(app.index, 0);
@@ -172,6 +175,7 @@ fn opening_an_unsupported_file_still_shows_its_folder() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
 
     app.open_path(dir.join("notes.txt"));
+    app.wait_scan();
 
     assert_eq!(app.items.len(), 1);
     assert_eq!(app.index, 0);
@@ -275,6 +279,7 @@ fn restored_file_is_added_back_and_selected() {
     }
     let mut app = App::new(None, egui::Context::default(), Settings::default());
     app.open_path(dir.clone());
+    app.wait_scan();
 
     // Pretend b.jpg was deleted (removed from the lists) and then restored on disk.
     app.all.retain(|m| m.path.file_name().unwrap() != "b.jpg");
@@ -296,6 +301,7 @@ fn restoring_into_a_folder_that_is_not_open_changes_nothing() {
     fs::write(other_dir.join("z.jpg"), b"x").unwrap();
     let mut app = App::new(None, egui::Context::default(), Settings::default());
     app.open_path(open_dir.clone());
+    app.wait_scan();
 
     app.reinsert(&other_dir.join("z.jpg"));
 
@@ -361,13 +367,133 @@ fn rescanning_keeps_the_current_file_selected() {
     fs::write(dir.join("sub").join("b.jpg"), b"x").unwrap();
     let mut app = App::new(None, egui::Context::default(), Settings::default());
     app.open_path(dir.clone());
+    app.wait_scan();
     assert_eq!(app.items.len(), 1);
 
     app.include_subfolders = true;
     app.rescan(Some(dir.join("a.jpg")));
+    app.wait_scan();
 
     assert_eq!(app.items.len(), 2);
     assert_eq!(current_name(&app), "a.jpg");
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+// ---- background scan ----
+
+#[test]
+fn the_old_folder_stays_on_screen_until_the_scan_finishes() {
+    let first = temp_dir("scan_old");
+    let second = temp_dir("scan_new");
+    fs::write(first.join("a.jpg"), b"x").unwrap();
+    fs::write(second.join("b.jpg"), b"x").unwrap();
+    fs::write(second.join("c.jpg"), b"x").unwrap();
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.open_path(first.clone());
+    app.wait_scan();
+
+    app.open_path(second.clone());
+    assert_eq!(app.items.len(), 1); // still the first folder
+    assert!(app.scan_progress().is_some());
+
+    app.wait_scan();
+    assert_eq!(app.items.len(), 2);
+    assert!(app.scan_progress().is_none());
+    fs::remove_dir_all(&first).unwrap();
+    fs::remove_dir_all(&second).unwrap();
+}
+
+#[test]
+fn opening_another_folder_replaces_a_scan_that_is_still_running() {
+    let first = temp_dir("scan_replaced");
+    let second = temp_dir("scan_winner");
+    fs::write(first.join("a.jpg"), b"x").unwrap();
+    fs::write(second.join("b.jpg"), b"x").unwrap();
+    fs::write(second.join("c.jpg"), b"x").unwrap();
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+
+    app.open_path(first.clone());
+    app.open_path(second.clone());
+    app.wait_scan();
+
+    assert_eq!(app.items.len(), 2);
+    assert_eq!(current_name(&app), "b.jpg");
+    assert!(app.scan_progress().is_none());
+    fs::remove_dir_all(&first).unwrap();
+    fs::remove_dir_all(&second).unwrap();
+}
+
+#[test]
+fn cancelling_a_scan_keeps_what_was_on_screen() {
+    let first = temp_dir("cancel_old");
+    let second = temp_dir("cancel_new");
+    fs::write(first.join("a.jpg"), b"x").unwrap();
+    fs::write(second.join("b.jpg"), b"x").unwrap();
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.open_path(first.clone());
+    app.wait_scan();
+
+    app.open_path(second.clone());
+    app.cancel_scan();
+
+    assert!(app.scan_progress().is_none());
+    assert_eq!(app.items.len(), 1);
+    assert_eq!(current_name(&app), "a.jpg");
+    assert!(app.status.contains("cancelled"));
+    fs::remove_dir_all(&first).unwrap();
+    fs::remove_dir_all(&second).unwrap();
+}
+
+#[test]
+fn polling_applies_the_result_once_the_scan_is_done() {
+    let dir = temp_dir("scan_poll");
+    fs::write(dir.join("a.jpg"), b"x").unwrap();
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.open_path(dir.clone());
+
+    for _ in 0..500 {
+        app.poll_scan();
+        if app.scan_progress().is_none() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+
+    assert!(app.scan_progress().is_none());
+    assert_eq!(app.items.len(), 1);
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn a_sort_change_during_the_scan_is_respected() {
+    let dir = temp_dir("scan_sort");
+    for name in ["a.jpg", "b.jpg", "c.jpg"] {
+        fs::write(dir.join(name), b"x").unwrap();
+    }
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.open_path(dir.clone());
+
+    app.sort = Sort::NameDesc; // changed after the scan started
+    app.wait_scan();
+
+    assert_eq!(current_name(&app), "c.jpg"); // index 0 is the last name
+    fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn toggling_subfolders_during_the_first_scan_rescans_the_right_folder() {
+    let dir = temp_dir("scan_first_toggle");
+    fs::create_dir_all(dir.join("sub")).unwrap();
+    fs::write(dir.join("a.jpg"), b"x").unwrap();
+    fs::write(dir.join("sub").join("b.jpg"), b"x").unwrap();
+    let mut app = App::new(None, egui::Context::default(), Settings::default());
+    app.open_path(dir.clone()); // no folder is open yet, only a scan is running
+
+    app.include_subfolders = true;
+    app.rescan(None);
+    app.wait_scan();
+
+    assert_eq!(app.items.len(), 2);
     fs::remove_dir_all(&dir).unwrap();
 }
 

@@ -37,6 +37,7 @@ impl eframe::App for App {
         if self.fullscreen {
             self.goto_focused = false;
         }
+        self.poll_scan();
         self.handle_shortcuts(&ctx);
         self.tick_slideshow(&ctx);
         self.handle_dropped_files(&ctx);
@@ -177,7 +178,13 @@ impl App {
 
             ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 ui.label(name.to_string());
-                if !self.status.is_empty() {
+                if let Some(found) = self.scan_progress() {
+                    ui.separator();
+                    ui.label(format!("Scanning… {found} files"));
+                    if ui.small_button("Cancel").clicked() {
+                        self.cancel_scan();
+                    }
+                } else if !self.status.is_empty() {
                     ui.separator();
                     ui.label(format!("{}{loading_note}", self.status));
                 } else if loading {
@@ -220,7 +227,9 @@ impl App {
     fn show_central(&mut self, ui: &mut egui::Ui, current: &Option<Media>, img: &ImageState) {
         egui::CentralPanel::default().show(ui, |ui| match current {
             None => {
-                let msg = if self.all.is_empty() {
+                let msg = if self.scan_progress().is_some() && self.all.is_empty() {
+                    "Scanning…"
+                } else if self.all.is_empty() {
                     "No photos or videos to show."
                 } else {
                     "Nothing matches this filter."
