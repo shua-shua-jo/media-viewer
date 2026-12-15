@@ -13,3 +13,6 @@ pub use player::Player;
 mod stub;
 #[cfg(not(feature = "video"))]
 pub use stub::Player;
+// Pure helpers for rotated videos. Only the `video` build uses them, but they are always tested.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+mod orient;
