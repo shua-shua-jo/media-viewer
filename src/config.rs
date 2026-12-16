@@ -77,3 +77,14 @@ pub const LOADER_FRAME_MS: u64 = 33;
 /// The busy indicator: how many dots orbit the ring, and how long one turn takes (seconds).
 pub const BUSY_DOTS: usize = 8;
 pub const BUSY_SECS_PER_TURN: f64 = 1.0;
+/// Sound: how many decoded pieces (about 20 ms each) may wait for the sound card, how far the
+/// picture may drift from the sound before it is pulled back (seconds), and the starting volume.
+#[allow(dead_code)]
+pub const AUDIO_QUEUE_CHUNKS: usize = 32;
+#[allow(dead_code)]
+pub const AUDIO_RESYNC_SECS: f64 = 0.05;
+#[allow(dead_code)]
+pub const AUDIO_DEFAULT_VOLUME: f32 = 1.0;
+/// Length of the floating volume slider (points).
+#[allow(dead_code)]
+pub const VIDEO_VOLUME_SLIDER_LENGTH: f32 = 90.0;

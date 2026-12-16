@@ -1,12 +1,15 @@
-//! FFmpeg-based video player (picture only; audio is not played yet).
+//! FFmpeg-based video player (picture and sound).
 //!
 //! A background thread reads the file, decodes frames, converts them to RGBA and sends them over a
 //! small bounded channel. The UI thread owns the playback clock: each frame it shows the newest
 //! frame whose timestamp has been reached. Pausing simply stops the clock; the decoder then blocks
 //! because the channel is full, so a paused video uses almost no CPU.
 
-use super::orient;
-use crate::widgets::loading_message;
+use super::{audio, orient, pcm};
+use crate::config::{
+    AUDIO_RESYNC_SECS, VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN, VIDEO_VOLUME_SLIDER_LENGTH,
+};
+use crate::widgets::{loading_message, speaker_button};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -16,9 +19,6 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 use ffmpeg_next as ffmpeg;
-
-use crate::config::{VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN};
-
 // ---------------------------------------------------------------------------------------------
 // Messages between the decoder thread and the UI
 // ---------------------------------------------------------------------------------------------
@@ -117,6 +117,12 @@ pub struct Player {
     error: Option<String>,
     /// Slider value while the user is dragging the seek bar.
     scrub: Option<f64>,
+    /// State shared with the audio thread (position heard, paused, seek serial).
+    audio: Arc<audio::AudioShared>,
+    /// Sends seeks to the audio thread.
+    audio_tx: Sender<audio::Cmd>,
+    /// True while the volume slider is showing (the pointer is on the speaker or the slider).
+    volume_open: bool,
 }
 
 impl Player {
@@ -124,6 +130,8 @@ impl Player {
         let (tx, rx) = mpsc::sync_channel::<Msg>(VIDEO_QUEUE_LEN);
         let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
         let stop = Arc::new(AtomicBool::new(false));
+        let audio = Arc::new(audio::AudioShared::new());
+        let audio_tx = audio::spawn(path, Arc::clone(&audio), Arc::clone(&stop));
         let rotation = Arc::new(AtomicU8::new(0));
 
         {
@@ -151,6 +159,9 @@ impl Player {
             duration: 0.0,
             error: None,
             scrub: None,
+            audio,
+            audio_tx,
+            volume_open: false,
         })
     }
 
@@ -177,6 +188,11 @@ impl Player {
             target,
             serial: self.serial,
         });
+        self.audio.begin_seek(self.serial);
+        let _ = self.audio_tx.send(audio::Cmd::Seek {
+            target,
+            serial: self.serial,
+        });
         // Throw away queued frames (this also unblocks a decoder that is waiting to send).
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
@@ -197,7 +213,13 @@ impl Player {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.pump(&ctx);
-
+        // M mutes, unless a text box (such as "go to number") has the keyboard.
+        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::M)) {
+            audio::toggle_mute();
+        }
+        // Sound waits for the first picture, and stops whenever the clock does.
+        self.audio
+            .set_paused(!self.clock.playing || self.ended || self.awaiting_anchor);
         if let Some(err) = self.error.clone() {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() / 3.0);
@@ -234,6 +256,8 @@ impl Player {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
+        let sound = self.audio.is_ready();
+        let mut speaker = None;
         ui.horizontal(|ui| {
             let label = if self.ended {
                 "Replay"
@@ -248,7 +272,9 @@ impl Player {
 
             let mut t = self.scrub.unwrap_or(self.position);
             if self.duration > 0.0 {
-                ui.spacing_mut().slider_width = (ui.available_width() - 120.0).max(60.0);
+                // Leave room on the right for the time and, if there is sound, the speaker.
+                let reserved = if sound { 120.0 + 40.0 } else { 120.0 };
+                ui.spacing_mut().slider_width = (ui.available_width() - reserved).max(60.0);
                 let resp = ui.add(egui::Slider::new(&mut t, 0.0..=self.duration).show_value(false));
                 if resp.changed() {
                     self.scrub = Some(t);
@@ -261,11 +287,73 @@ impl Player {
                 }
             }
             ui.label(format!("{} / {}", fmt_time(t), fmt_time(self.duration)));
+
+            if sound {
+                let icon = speaker_button(ui, audio::effective_volume(), "Volume (M mutes)");
+                if icon.clicked() {
+                    self.volume_open = !self.volume_open;
+                }
+                speaker = Some(icon.rect);
+            }
         });
+
+        match speaker {
+            Some(icon) if self.volume_open => self.show_volume_popup(ui.ctx(), icon),
+            Some(_) => {}
+            None => self.volume_open = false, // no sound (any more): nothing to adjust
+        }
+    }
+
+    /// A small floating panel above the speaker: a vertical volume slider and a Mute button.
+    /// It closes when the speaker is clicked again, or anywhere outside the panel.
+    fn show_volume_popup(&mut self, ctx: &egui::Context, icon: egui::Rect) {
+        let popup = egui::Area::new(egui::Id::unique("video_volume"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(icon.center_top() - egui::vec2(0.0, 6.0))
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().slider_width = VIDEO_VOLUME_SLIDER_LENGTH;
+                        // Muted shows as zero: the handle sits at the bottom.
+                        let label = if audio::muted() { "Unmute" } else { "Mute" };
+                        if ui.small_button(label).clicked() {
+                            audio::toggle_mute();
+                        }
+                        let mut level = audio::effective_volume();
+                        let resp =
+                            ui.add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false));
+                        if resp.changed() {
+                            audio::set_volume(level);
+                            audio::set_muted(false);
+                        }
+                    });
+                });
+            });
+
+        // A press anywhere else closes it (a press on the speaker is left to the speaker itself).
+        let panel = popup.response.rect;
+        let pressed_elsewhere = ctx.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !panel.contains(p) && !icon.contains(p))
+        });
+        if pressed_elsewhere {
+            self.volume_open = false;
+        }
     }
 
     /// Takes everything the decoder has produced and shows the newest frame that is due.
     fn pump(&mut self, ctx: &egui::Context) {
+        // The sound is the master clock: if the picture has drifted from it, follow the sound.
+        if self.clock.playing
+            && !self.awaiting_anchor
+            && let Some(heard) = self.audio.position()
+            && let Some(target) = pcm::resync_target(self.clock.now(), heard, AUDIO_RESYNC_SECS)
+        {
+            self.clock.set(target);
+        }
         let mut latest: Option<Frame> = None;
 
         loop {
