@@ -4,19 +4,20 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.4.0] - 2026 12-16
 
 ### Added
-- Animated WebP and APNG (animated PNG) files now play, like GIFs. The slideshow interval is remembered between runs.
+- Animated WebP and APNG files now play, like GIFs.
+- The slideshow interval is remembered between runs.
+- Folders, including subfolders, are scanned in the background. The status bar shows a live "Scanning… N files" count with a Cancel button, so large folders and network drives no longer freeze the window.
 - An animated landscape loader while photos load or folders scan.
-- Sound in the embedded video player, with Mute (M) and a volume slider (video builds).
+- Video builds: sound in the embedded player, with a volume control and Mute (`M`).
 
 ### Changed
 - Updated to egui 0.38.
-- Folders are scanned in the background, with a live file count and a Cancel button, so large folders and network drives no longer freeze the window.
 
-### Fixed: 
-- Portrait phone videos no longer play sideways in the embedded player (video builds).
+### Fixed
+- Video builds: portrait phone videos no longer play sideways.
 
 ## [1.3.0] - 2026-12-05
 
@@ -75,7 +76,8 @@ First stable release.
 - Dependencies are audited for known vulnerabilities and licenses on every change and weekly.
 - The app contains no `unsafe` code and does not intentionally make network connections.
 
-[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.1.0
