@@ -352,6 +352,7 @@ pub fn busy_indicator(ui: &mut egui::Ui, diameter: f32) -> egui::Response {
     response
 }
 
+#[cfg(feature = "video")]
 /// A button with a loudspeaker drawn on it. `level` is the volume you hear (0.0 = silent): a
 /// silent speaker gets a cross, others get one or two sound waves.
 pub fn speaker_button(ui: &mut egui::Ui, level: f32, tooltip: &str) -> egui::Response {
