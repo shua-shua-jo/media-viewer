@@ -351,3 +351,44 @@ pub fn busy_indicator(ui: &mut egui::Ui, diameter: f32) -> egui::Response {
     }
     response
 }
+
+/// A button with a loudspeaker drawn on it. `level` is the volume you hear (0.0 = silent): a
+/// silent speaker gets a cross, others get one or two sound waves.
+pub fn speaker_button(ui: &mut egui::Ui, level: f32, tooltip: &str) -> egui::Response {
+    let response = ui.add(egui::Button::new("").min_size(egui::vec2(28.0, 22.0)));
+    let c = response.rect.center();
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let stroke = egui::Stroke::new(1.5, color);
+    let painter = ui.painter();
+    let p = |dx: f32, dy: f32| egui::pos2(c.x + dx, c.y + dy);
+
+    // The speaker: a small box with a cone in front of it.
+    painter.rect_filled(
+        egui::Rect::from_min_max(p(-8.0, -2.5), p(-4.0, 2.5)),
+        0.0,
+        color,
+    );
+    painter.add(egui::Shape::convex_polygon(
+        vec![p(-4.5, -2.5), p(0.0, -6.0), p(0.0, 6.0), p(-4.5, 2.5)],
+        color,
+        egui::Stroke::NONE,
+    ));
+
+    if level <= 0.0 {
+        painter.line_segment([p(3.0, -3.0), p(8.0, 3.0)], stroke);
+        painter.line_segment([p(3.0, 3.0), p(8.0, -3.0)], stroke);
+    } else {
+        let waves = if level > 0.5 { 2 } else { 1 };
+        for wave in 1..=waves {
+            let radius = 3.5 * wave as f32 + 1.0;
+            let points: Vec<egui::Pos2> = (0..=8)
+                .map(|i| {
+                    let angle = -0.9 + 1.8 * i as f32 / 8.0;
+                    p(1.5 + radius * angle.cos(), radius * angle.sin())
+                })
+                .collect();
+            painter.add(egui::Shape::line(points, stroke));
+        }
+    }
+    response.on_hover_text(tooltip)
+}
