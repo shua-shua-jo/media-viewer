@@ -347,7 +347,7 @@ fn fill_rect(painter: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
 
 /// Draws the photo filling the tile, cropping the edges that don't fit.
 fn paint_cover(painter: &egui::Painter, rect: egui::Rect, tex: &egui::TextureHandle) {
-    let size = tex.size_vec2();
+    let size = tex.resolution_vec2();
     let tex_aspect = size.x / size.y;
     let tile_aspect = rect.width() / rect.height();
     let (u0, u1, v0, v1) = if tex_aspect > tile_aspect {

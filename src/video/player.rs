@@ -1,22 +1,24 @@
-//! FFmpeg-based video player (picture only; audio is not played yet).
+//! FFmpeg-based video player (picture and sound).
 //!
 //! A background thread reads the file, decodes frames, converts them to RGBA and sends them over a
 //! small bounded channel. The UI thread owns the playback clock: each frame it shows the newest
 //! frame whose timestamp has been reached. Pausing simply stops the clock; the decoder then blocks
 //! because the channel is full, so a paused video uses almost no CPU.
 
+use super::{audio, orient, pcm};
+use crate::config::{
+    AUDIO_RESYNC_SECS, VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN, VIDEO_VOLUME_SLIDER_LENGTH,
+};
+use crate::widgets::{loading_message, speaker_button};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 use ffmpeg_next as ffmpeg;
-
-use crate::config::{VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN};
-
 // ---------------------------------------------------------------------------------------------
 // Messages between the decoder thread and the UI
 // ---------------------------------------------------------------------------------------------
@@ -97,6 +99,8 @@ pub struct Player {
     rx: Receiver<Msg>,
     cmd_tx: Sender<Cmd>,
     stop: Arc<AtomicBool>,
+    /// Quarter turns clockwise the picture is drawn at, worked out by the decoder thread.
+    rotation: Arc<AtomicU8>,
     serial: u32,
     texture: Option<egui::TextureHandle>,
     /// A decoded frame waiting for its display time.
@@ -113,6 +117,12 @@ pub struct Player {
     error: Option<String>,
     /// Slider value while the user is dragging the seek bar.
     scrub: Option<f64>,
+    /// State shared with the audio thread (position heard, paused, seek serial).
+    audio: Arc<audio::AudioShared>,
+    /// Sends seeks to the audio thread.
+    audio_tx: Sender<audio::Cmd>,
+    /// True while the volume slider is showing (the pointer is on the speaker or the slider).
+    volume_open: bool,
 }
 
 impl Player {
@@ -120,12 +130,16 @@ impl Player {
         let (tx, rx) = mpsc::sync_channel::<Msg>(VIDEO_QUEUE_LEN);
         let (cmd_tx, cmd_rx) = mpsc::channel::<Cmd>();
         let stop = Arc::new(AtomicBool::new(false));
+        let audio = Arc::new(audio::AudioShared::new());
+        let audio_tx = audio::spawn(path, Arc::clone(&audio), Arc::clone(&stop));
+        let rotation = Arc::new(AtomicU8::new(0));
 
         {
             let path = path.to_path_buf();
             let stop = Arc::clone(&stop);
+            let rotation = Arc::clone(&rotation);
             let ctx = ctx.clone();
-            thread::spawn(move || decode_thread(path, tx, cmd_rx, stop, ctx));
+            thread::spawn(move || decode_thread(path, tx, cmd_rx, stop, rotation, ctx));
         }
 
         Ok(Player {
@@ -133,6 +147,7 @@ impl Player {
             rx,
             cmd_tx,
             stop,
+            rotation,
             serial: 0,
             texture: None,
             pending: None,
@@ -144,6 +159,9 @@ impl Player {
             duration: 0.0,
             error: None,
             scrub: None,
+            audio,
+            audio_tx,
+            volume_open: false,
         })
     }
 
@@ -170,6 +188,11 @@ impl Player {
             target,
             serial: self.serial,
         });
+        self.audio.begin_seek(self.serial);
+        let _ = self.audio_tx.send(audio::Cmd::Seek {
+            target,
+            serial: self.serial,
+        });
         // Throw away queued frames (this also unblocks a decoder that is waiting to send).
         while let Ok(msg) = self.rx.try_recv() {
             match msg {
@@ -190,7 +213,13 @@ impl Player {
     pub fn show(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         self.pump(&ctx);
-
+        // M mutes, unless a text box (such as "go to number") has the keyboard.
+        if !ctx.egui_wants_keyboard_input() && ctx.input(|i| i.key_pressed(egui::Key::M)) {
+            audio::toggle_mute();
+        }
+        // Sound waits for the first picture, and stops whenever the clock does.
+        self.audio
+            .set_paused(!self.clock.playing || self.ended || self.awaiting_anchor);
         if let Some(err) = self.error.clone() {
             ui.vertical_centered(|ui| {
                 ui.add_space(ui.available_height() / 3.0);
@@ -203,19 +232,22 @@ impl Player {
             return;
         }
 
+        let turns = self.rotation.load(Ordering::Relaxed);
         ui.vertical(|ui| {
             let controls_height = 36.0;
             let image_height = (ui.available_height() - controls_height).max(40.0);
             ui.allocate_ui(egui::vec2(ui.available_width(), image_height), |ui| {
-                ui.centered_and_justified(|ui| match &self.texture {
-                    Some(tex) => {
-                        let sized = egui::load::SizedTexture::from_handle(tex);
-                        ui.add(egui::Image::new(sized).shrink_to_fit());
+                match &self.texture {
+                    // Normal videos keep the exact drawing code they had before.
+                    Some(tex) if turns == 0 => {
+                        ui.centered_and_justified(|ui| {
+                            let sized = egui::load::SizedTexture::from_handle(tex);
+                            ui.add(egui::Image::new(sized).shrink_to_fit());
+                        });
                     }
-                    None => {
-                        ui.label("Loading video…");
-                    }
-                });
+                    Some(tex) => draw_rotated(ui, tex, turns),
+                    None => loading_message(ui, "Loading video…"),
+                }
             });
             self.controls(ui);
         });
@@ -224,6 +256,8 @@ impl Player {
     }
 
     fn controls(&mut self, ui: &mut egui::Ui) {
+        let sound = self.audio.is_ready();
+        let mut speaker = None;
         ui.horizontal(|ui| {
             let label = if self.ended {
                 "Replay"
@@ -238,7 +272,9 @@ impl Player {
 
             let mut t = self.scrub.unwrap_or(self.position);
             if self.duration > 0.0 {
-                ui.spacing_mut().slider_width = (ui.available_width() - 120.0).max(60.0);
+                // Leave room on the right for the time and, if there is sound, the speaker.
+                let reserved = if sound { 120.0 + 40.0 } else { 120.0 };
+                ui.spacing_mut().slider_width = (ui.available_width() - reserved).max(60.0);
                 let resp = ui.add(egui::Slider::new(&mut t, 0.0..=self.duration).show_value(false));
                 if resp.changed() {
                     self.scrub = Some(t);
@@ -251,11 +287,73 @@ impl Player {
                 }
             }
             ui.label(format!("{} / {}", fmt_time(t), fmt_time(self.duration)));
+
+            if sound {
+                let icon = speaker_button(ui, audio::effective_volume(), "Volume (M mutes)");
+                if icon.clicked() {
+                    self.volume_open = !self.volume_open;
+                }
+                speaker = Some(icon.rect);
+            }
         });
+
+        match speaker {
+            Some(icon) if self.volume_open => self.show_volume_popup(ui.ctx(), icon),
+            Some(_) => {}
+            None => self.volume_open = false, // no sound (any more): nothing to adjust
+        }
+    }
+
+    /// A small floating panel above the speaker: a vertical volume slider and a Mute button.
+    /// It closes when the speaker is clicked again, or anywhere outside the panel.
+    fn show_volume_popup(&mut self, ctx: &egui::Context, icon: egui::Rect) {
+        let popup = egui::Area::new(egui::Id::unique("video_volume"))
+            .order(egui::Order::Foreground)
+            .fixed_pos(icon.center_top() - egui::vec2(0.0, 6.0))
+            .pivot(egui::Align2::CENTER_BOTTOM)
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.horizontal_centered(|ui| {
+                        ui.spacing_mut().slider_width = VIDEO_VOLUME_SLIDER_LENGTH;
+                        // Muted shows as zero: the handle sits at the bottom.
+                        let label = if audio::muted() { "Unmute" } else { "Mute" };
+                        if ui.small_button(label).clicked() {
+                            audio::toggle_mute();
+                        }
+                        let mut level = audio::effective_volume();
+                        let resp =
+                            ui.add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false));
+                        if resp.changed() {
+                            audio::set_volume(level);
+                            audio::set_muted(false);
+                        }
+                    });
+                });
+            });
+
+        // A press anywhere else closes it (a press on the speaker is left to the speaker itself).
+        let panel = popup.response.rect;
+        let pressed_elsewhere = ctx.input(|i| {
+            i.pointer.any_pressed()
+                && i.pointer
+                    .interact_pos()
+                    .is_some_and(|p| !panel.contains(p) && !icon.contains(p))
+        });
+        if pressed_elsewhere {
+            self.volume_open = false;
+        }
     }
 
     /// Takes everything the decoder has produced and shows the newest frame that is due.
     fn pump(&mut self, ctx: &egui::Context) {
+        // The sound is the master clock: if the picture has drifted from it, follow the sound.
+        if self.clock.playing
+            && !self.awaiting_anchor
+            && let Some(heard) = self.audio.position()
+            && let Some(target) = pcm::resync_target(self.clock.now(), heard, AUDIO_RESYNC_SECS)
+        {
+            self.clock.set(target);
+        }
         let mut latest: Option<Frame> = None;
 
         loop {
@@ -342,6 +440,39 @@ fn fmt_time(secs: f64) -> String {
     }
 }
 
+/// Draws the frame turned `turns` quarter turns clockwise, as large as fits in the area left
+/// (never enlarged). It is drawn as a textured rectangle with rotated texture coordinates, so
+/// the picture is not copied or re-uploaded.
+fn draw_rotated(ui: &mut egui::Ui, tex: &egui::TextureHandle, turns: u8) {
+    let area = ui.available_rect_before_wrap();
+    ui.allocate_rect(area, egui::Sense::hover());
+
+    let tex_size = tex.resolution_vec2();
+    let shown = orient::display_size((tex_size.x, tex_size.y), turns);
+    let (w, h) = orient::fit_inside(shown, (area.width(), area.height()));
+    let rect = egui::Rect::from_center_size(area.center(), egui::vec2(w, h));
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+
+    let corners = [
+        rect.left_top(),
+        rect.right_top(),
+        rect.right_bottom(),
+        rect.left_bottom(),
+    ];
+    let mut mesh = egui::Mesh::with_texture(tex.id());
+    for (pos, uv) in corners.into_iter().zip(orient::uv_corners(turns)) {
+        mesh.vertices.push(egui::epaint::Vertex {
+            pos,
+            uv: egui::pos2(uv[0], uv[1]),
+            color: egui::Color32::WHITE,
+        });
+    }
+    mesh.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 // ---------------------------------------------------------------------------------------------
 // Decoder thread
 // ---------------------------------------------------------------------------------------------
@@ -362,12 +493,30 @@ struct Pipeline {
     skip_until: Option<f64>,
     frame: ffmpeg::frame::Video,
     rgba: ffmpeg::frame::Video,
+    /// Quarter turns clockwise the picture must be shown at; shared with the UI.
+    rotation: Arc<AtomicU8>,
+    /// Rotation from the old `rotate` metadata tag, used when frames carry no display matrix.
+    tag_rotation: Option<u8>,
+    /// True once the rotation has been worked out from the first decoded frame.
+    rotation_known: bool,
 }
 
 impl Pipeline {
     /// Sends every frame the decoder currently has. Returns false if the player was closed.
     fn drain(&mut self, tx: &SyncSender<Msg>, ctx: &egui::Context) -> Result<bool, String> {
         while self.decoder.receive_frame(&mut self.frame).is_ok() {
+            if !self.rotation_known {
+                // Phones store the turn as a "display matrix" that decoders attach to each frame.
+                let turns = self
+                    .frame
+                    .side_data(ffmpeg::frame::side_data::Type::DisplayMatrix)
+                    .and_then(|sd| orient::matrix_from_bytes(sd.data()))
+                    .and_then(orient::quarter_turns_from_matrix)
+                    .or(self.tag_rotation)
+                    .unwrap_or(0);
+                self.rotation.store(turns, Ordering::Relaxed);
+                self.rotation_known = true;
+            }
             let ts = self.frame.timestamp().or(self.frame.pts()).unwrap_or(0);
             let pts = ts as f64 * self.time_base;
 
@@ -411,9 +560,10 @@ fn decode_thread(
     tx: SyncSender<Msg>,
     cmd_rx: Receiver<Cmd>,
     stop: Arc<AtomicBool>,
+    rotation: Arc<AtomicU8>,
     ctx: egui::Context,
 ) {
-    if let Err(e) = decode_loop(&path, &tx, &cmd_rx, &stop, &ctx) {
+    if let Err(e) = decode_loop(&path, &tx, &cmd_rx, &stop, rotation, &ctx) {
         let _ = tx.send(Msg::Error(e));
         ctx.request_repaint();
     }
@@ -424,24 +574,30 @@ fn decode_loop(
     tx: &SyncSender<Msg>,
     cmd_rx: &Receiver<Cmd>,
     stop: &AtomicBool,
+    rotation: Arc<AtomicU8>,
     ctx: &egui::Context,
 ) -> Result<(), String> {
     ffmpeg::init().map_err(err)?;
     let input = ffmpeg::format::input(&path).map_err(err)?;
     let duration = (input.duration() as f64 / 1_000_000.0).max(0.0);
 
-    let (v_index, time_base, decoder) = {
+    let (v_index, time_base, tag_rotation, decoder) = {
         let stream = input
             .streams()
             .best(ffmpeg::media::Type::Video)
             .ok_or("no video stream found")?;
         let tb = stream.time_base();
+        let tag_rotation = stream
+            .metadata()
+            .get("rotate")
+            .and_then(orient::quarter_turns_from_tag);
         let codec_ctx =
             ffmpeg::codec::context::Context::from_parameters(stream.parameters()).map_err(err)?;
         let decoder = codec_ctx.decoder().video().map_err(err)?;
         (
             stream.index(),
             tb.numerator() as f64 / tb.denominator().max(1) as f64,
+            tag_rotation,
             decoder,
         )
     };
@@ -479,6 +635,9 @@ fn decode_loop(
         skip_until: None,
         frame: ffmpeg::frame::Video::empty(),
         rgba: ffmpeg::frame::Video::empty(),
+        rotation,
+        tag_rotation,
+        rotation_known: false,
     };
 
     let mut packet = ffmpeg::Packet::empty();

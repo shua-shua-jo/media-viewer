@@ -6,7 +6,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::media::{
-    Filter, Kind, Media, Sort, load_favs, natural_cmp, scan_folder, scan_limited, sort_media,
+    Filter, Kind, Media, Sort, load_favs, natural_cmp, scan_cancellable, scan_folder, scan_limited,
+    sort_media,
 };
 
 /// Creates an empty, uniquely named folder under the system temp directory.
@@ -271,4 +272,110 @@ fn every_sort_option_has_its_own_labels() {
     short.dedup();
     assert_eq!(full.len(), Sort::ALL.len());
     assert_eq!(short.len(), Sort::ALL.len());
+}
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering as AtomicOrdering};
+
+fn scan_test_dir(name: &str, files: &[&str]) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("media-viewer-test-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    for f in files {
+        std::fs::write(dir.join(f), b"x").unwrap();
+    }
+    dir
+}
+
+#[test]
+fn cancelled_scan_returns_nothing() {
+    let dir = scan_test_dir("cancelled", &["a.jpg", "b.jpg"]);
+    let cancel = AtomicBool::new(true);
+    let progress = AtomicUsize::new(0);
+    let result = scan_cancellable(&dir, true, 100, &cancel, &progress).unwrap();
+    assert!(result.is_none());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scan_reports_progress() {
+    let dir = scan_test_dir("progress", &["a.jpg", "b.png", "c.mp4", "notes.txt"]);
+    let cancel = AtomicBool::new(false);
+    let progress = AtomicUsize::new(0);
+    let scan = scan_cancellable(&dir, false, 100, &cancel, &progress)
+        .unwrap()
+        .unwrap();
+    assert_eq!(scan.items.len(), 3);
+    assert_eq!(progress.load(AtomicOrdering::Relaxed), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scan_limit_still_applies() {
+    let dir = scan_test_dir("limit", &["a.jpg", "b.jpg", "c.jpg"]);
+    let cancel = AtomicBool::new(false);
+    let progress = AtomicUsize::new(0);
+    let scan = scan_cancellable(&dir, false, 2, &cancel, &progress)
+        .unwrap()
+        .unwrap();
+    assert_eq!(scan.items.len(), 2);
+    assert!(scan.truncated);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_lead_dot_is_brightest_and_the_trail_fades_behind_it() {
+    use crate::widgets::trail_strength;
+
+    assert!((trail_strength(0.5, 0.5) - 1.0).abs() < 1e-6); // at the head
+    assert!((trail_strength(0.5, 0.25) - 0.75).abs() < 1e-6); // a quarter turn behind
+    assert!(trail_strength(0.5, 0.45) > trail_strength(0.5, 0.25)); // closer = brighter
+    assert!(trail_strength(0.5, 0.51) < 0.05); // just ahead of the head: nearly gone
+}
+
+#[test]
+fn the_trail_wraps_around_the_ring() {
+    use crate::widgets::trail_strength;
+
+    // The head is just past the top; the dot just before the top is right behind it.
+    assert!((trail_strength(0.02, 0.98) - 0.96).abs() < 1e-5);
+}
+
+#[test]
+fn the_sun_stays_inside_the_frame_and_rides_highest_in_the_middle() {
+    use crate::config::LOADER_SUN_SECS;
+    use crate::widgets::loader_sun;
+
+    // Check a few seconds' worth of frames, and a time far into a long session.
+    for start in [0.0, 1.0e7] {
+        for step in 0..400 {
+            let (x, y) = loader_sun(start + step as f64 * 0.01);
+            assert!((1.0 - 1e-4..=7.0 + 1e-4).contains(&x), "x = {x}");
+            assert!((1.7 - 1e-4..=3.0 + 1e-4).contains(&y), "y = {y}");
+        }
+    }
+
+    let (x, y) = loader_sun(0.0);
+    assert!((x - 4.0).abs() < 1e-4 && (y - 1.7).abs() < 1e-4); // middle, highest
+
+    let (x, y) = loader_sun(LOADER_SUN_SECS / 4.0);
+    assert!((x - 7.0).abs() < 1e-4 && (y - 3.0).abs() < 1e-4); // far right, lowest
+}
+
+#[test]
+fn the_mountain_swing_goes_from_0_to_1_and_repeats() {
+    use crate::widgets::loader_bob;
+
+    let period = 1.1;
+    assert!(loader_bob(0.0, period, 0.0).abs() < 1e-6);
+    assert!((loader_bob(period / 2.0, period, 0.0) - 1.0).abs() < 1e-6);
+    assert!((loader_bob(0.3, period, 0.0) - loader_bob(0.3 + period, period, 0.0)).abs() < 1e-4);
+
+    // The shifted hill is out of step with the other one.
+    assert!(loader_bob(0.0, period, 0.25) > loader_bob(0.0, period, 0.0));
+
+    // Always within 0..=1, even after a very long run.
+    for step in 0..200 {
+        let v = loader_bob(1.0e7 + step as f64 * 0.013, period, 0.25);
+        assert!((0.0..=1.0).contains(&v), "v = {v}");
+    }
 }

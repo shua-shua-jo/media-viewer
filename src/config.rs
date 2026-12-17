@@ -52,6 +52,8 @@ pub const UNDO_LIMIT: usize = 5;
 /// Subfolder scanning limits: how deep to go, and the most files to list.
 pub const MAX_SCAN_DEPTH: usize = 12;
 pub const MAX_SCAN_FILES: usize = 100_000;
+/// How often the status bar's "Scanning… N files" count refreshes while a scan runs (milliseconds).
+pub const SCAN_STATUS_REFRESH_MS: u64 = 100;
 /// How many gif frames may wait in memory (each about 8 MB at 1080p). The first frame is always shown, so this is just for the next few frames.
 pub const GIF_QUEUE_LEN: usize = 3;
 pub const THUMB_WORKERS: usize = 2; // Number of background decoder threads for thumbnails.
@@ -67,3 +69,22 @@ pub const THUMB_SHARP_DELAY_SECS: f64 = 0.35;
 /// Width of the docked thumbnail panel (points). It never changes, so the photo area doesn't jump
 /// when you pick another thumbnail size.
 pub const THUMB_PANEL_WIDTH: f32 = 272.0;
+/// The landscape loader: seconds per sun sweep and per mountain bob, and the pause between
+/// frames while it animates (33 ms is about 30 fps; use 16 for 60 fps).
+pub const LOADER_SUN_SECS: f64 = 2.0;
+pub const LOADER_MOUNTAIN_SECS: f64 = 1.1;
+pub const LOADER_FRAME_MS: u64 = 33;
+/// The busy indicator: how many dots orbit the ring, and how long one turn takes (seconds).
+pub const BUSY_DOTS: usize = 8;
+pub const BUSY_SECS_PER_TURN: f64 = 1.0;
+/// Sound: how many decoded pieces (about 20 ms each) may wait for the sound card, how far the
+/// picture may drift from the sound before it is pulled back (seconds), and the starting volume.
+#[allow(dead_code)]
+pub const AUDIO_QUEUE_CHUNKS: usize = 32;
+#[allow(dead_code)]
+pub const AUDIO_RESYNC_SECS: f64 = 0.05;
+#[allow(dead_code)]
+pub const AUDIO_DEFAULT_VOLUME: f32 = 1.0;
+/// Length of the floating volume slider (points).
+#[allow(dead_code)]
+pub const VIDEO_VOLUME_SLIDER_LENGTH: f32 = 90.0;

@@ -13,3 +13,12 @@ pub use player::Player;
 mod stub;
 #[cfg(not(feature = "video"))]
 pub use stub::Player;
+// Pure helpers for rotated videos. Only the `video` build uses them, but they are always tested.
+#[cfg(feature = "video")]
+mod audio;
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+mod orient;
+// Sound maths (sample conversion, channels, resampling, A/V sync). Only the `video` build uses
+// it, but it is always compiled and tested.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+mod pcm;

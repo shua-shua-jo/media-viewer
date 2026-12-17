@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::config::{SLIDESHOW_CHOICES, SLIDESHOW_DEFAULT_SECS};
 use crate::media::{Filter, Sort};
 
 /// Window sizes outside this range (in points) are treated as corrupt and ignored.
@@ -26,6 +27,8 @@ pub struct Settings {
     pub maximized: bool,
     /// Also show photos and videos found in subfolders.
     pub include_subfolders: bool,
+    /// Seconds each photo is shown in the slideshow (always one of `SLIDESHOW_CHOICES`).
+    pub slideshow_secs: u32,
 }
 
 impl Default for Settings {
@@ -37,6 +40,7 @@ impl Default for Settings {
             window_size: None,
             maximized: false,
             include_subfolders: false,
+            slideshow_secs: SLIDESHOW_DEFAULT_SECS,
         }
     }
 }
@@ -87,6 +91,7 @@ impl Settings {
         }
         out.push_str(&format!("maximized={}\n", self.maximized));
         out.push_str(&format!("subfolders={}\n", self.include_subfolders));
+        out.push_str(&format!("slideshow_secs={}\n", self.slideshow_secs));
         out
     }
 }
@@ -122,6 +127,14 @@ fn parse(text: &str) -> Settings {
             "window_height" => height = value.trim().parse::<u32>().ok(),
             "maximized" => s.maximized = value.trim() == "true",
             "subfolders" => s.include_subfolders = value.trim() == "true",
+            "slideshow_secs" => {
+                // Only the values offered in the menu are accepted.
+                if let Ok(secs) = value.trim().parse::<u32>()
+                    && SLIDESHOW_CHOICES.contains(&secs)
+                {
+                    s.slideshow_secs = secs;
+                }
+            }
             _ => {} // unknown keys (for example from a newer version) are ignored
         }
     }
@@ -209,6 +222,7 @@ mod tests {
             window_size: Some((1100, 720)),
             maximized: true,
             include_subfolders: true,
+            slideshow_secs: 10,
         }
     }
 
@@ -228,7 +242,7 @@ mod tests {
     #[test]
     fn invalid_values_fall_back_to_the_defaults() {
         let s = parse(
-            "filter=banana\nsort=sideways\nwindow_width=5\nwindow_height=700\nmaximized=maybe\n",
+            "filter=banana\nsort=sideways\nwindow_width=5\nwindow_height=700\nmaximized=maybe\nslideshow_secs=7\n",
         );
         assert_eq!(s, Settings::default());
     }
@@ -263,6 +277,19 @@ mod tests {
         assert_eq!(
             Settings::load_from(Path::new("/this/file/does/not/exist.txt")),
             Settings::default()
+        );
+    }
+
+    #[test]
+    fn the_slideshow_interval_must_be_one_of_the_menu_choices() {
+        assert_eq!(parse("slideshow_secs=30\n").slideshow_secs, 30);
+        assert_eq!(
+            parse("slideshow_secs=7\n").slideshow_secs,
+            SLIDESHOW_DEFAULT_SECS
+        );
+        assert_eq!(
+            parse("slideshow_secs=abc\n").slideshow_secs,
+            SLIDESHOW_DEFAULT_SECS
         );
     }
 }

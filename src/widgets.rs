@@ -1,8 +1,13 @@
 //! Reusable drawing code: the zoomable image area and the heart button.
 
 use eframe::egui;
+use std::f32::consts::{FRAC_PI_2, TAU};
+use std::time::Duration;
 
-use crate::config::{HEART_RED, MAX_ZOOM, MIN_ZOOM, SCROLL_ZOOM_SPEED};
+use crate::config::{
+    BUSY_DOTS, BUSY_SECS_PER_TURN, HEART_RED, LOADER_FRAME_MS, LOADER_MOUNTAIN_SECS,
+    LOADER_SUN_SECS, MAX_ZOOM, MIN_ZOOM, SCROLL_ZOOM_SPEED,
+};
 
 /// Draws the image filling the available area with zoom (mouse wheel / pinch), drag-to-pan and
 /// double-click-to-reset. Zooming only changes how the already-uploaded texture is drawn on the GPU,
@@ -15,7 +20,7 @@ pub fn draw_zoomable(
     pan: &mut egui::Vec2,
 ) {
     let (rect, resp) = ui.allocate_exact_size(ui.available_size(), egui::Sense::click_and_drag());
-    let tex_size = tex.size_vec2();
+    let tex_size = tex.resolution_vec2();
     // Scale that makes the whole image fit (never enlarges small images past 100% when "fit").
     let fit = (rect.width() / tex_size.x)
         .min(rect.height() / tex_size.y)
@@ -205,6 +210,185 @@ pub fn glyph_button(ui: &mut egui::Ui, glyph: Glyph, tooltip: &str) -> egui::Res
             line(p(-0.5, 5.0), p(-0.5, 0.5));
             line(p(-0.5, 0.5), p(-5.0, 0.5));
             line(p(-0.5, 0.5), p(-5.0, 5.0));
+        }
+    }
+    response.on_hover_text(tooltip)
+}
+/// Where the sun is, in the loader's 8x8 drawing units, `time` seconds in: it sweeps left and
+/// right and rides higher in the middle of the sky than at the ends.
+pub(crate) fn loader_sun(time: f64) -> (f32, f32) {
+    let s = ((time / LOADER_SUN_SECS) * std::f64::consts::TAU).sin() as f32;
+    (4.0 + 3.0 * s, 1.7 + 1.3 * s * s)
+}
+
+/// A repeating swing from 0 up to 1 and back, one turn per `period` seconds. It is 0 when
+/// `time + shift` is a whole number of periods, and 1 half a period later.
+pub(crate) fn loader_bob(time: f64, period: f64, shift: f64) -> f32 {
+    let phase = ((time + shift) / period).rem_euclid(1.0);
+    ((1.0 - (phase * std::f64::consts::TAU).cos()) / 2.0) as f32
+}
+
+struct LoaderPalette {
+    sky: egui::Color32,
+    sun: egui::Color32,
+    back: egui::Color32,
+    front: egui::Color32,
+}
+
+fn loader_palette(dark: bool) -> LoaderPalette {
+    let sun = egui::Color32::from_rgb(255, 190, 95);
+    if dark {
+        LoaderPalette {
+            sky: egui::Color32::from_rgb(30, 36, 48),
+            sun,
+            back: egui::Color32::from_rgb(88, 112, 144),
+            front: egui::Color32::from_rgb(56, 72, 104),
+        }
+    } else {
+        LoaderPalette {
+            sky: egui::Color32::from_rgb(226, 236, 246),
+            sun,
+            back: egui::Color32::from_rgb(143, 168, 198),
+            front: egui::Color32::from_rgb(90, 112, 150),
+        }
+    }
+}
+
+/// A small landscape scene: a sun sweeping across the sky behind two hills that bob up and
+/// down out of step. Meant for empty areas (about 40 px and up); it repaints only while visible.
+pub fn landscape_loader(ui: &mut egui::Ui, size: f32) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(size), egui::Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+
+    let time = ui.input(|i| i.time);
+    let colors = loader_palette(ui.visuals().dark_mode);
+    let painter = ui.painter().with_clip_rect(rect);
+
+    // Our 8x8 drawing units, in screen points.
+    let unit = size / 8.0;
+    let point = |x: f32, y: f32| rect.min + egui::vec2(x, y) * unit;
+
+    painter.rect_filled(rect, 0.0, colors.sky);
+
+    let (sun_x, sun_y) = loader_sun(time);
+    painter.circle_filled(point(sun_x, sun_y), 0.65 * unit, colors.sun);
+
+    // A hill spans the full width; `offset` slides it down (and the frame clips what falls out).
+    let hill =
+        |edge_left: f32, peak: (f32, f32), edge_right: f32, offset: f32, color: egui::Color32| {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    point(0.0, edge_left + offset),
+                    point(peak.0, peak.1 + offset),
+                    point(8.0, edge_right + offset),
+                    point(8.0, 8.0 + offset),
+                    point(0.0, 8.0 + offset),
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+        };
+    let back_offset = loader_bob(time, LOADER_MOUNTAIN_SECS, 0.0) * 2.0;
+    let front_offset = loader_bob(time, LOADER_MOUNTAIN_SECS, 0.25) * 2.0;
+    hill(6.5, (3.7, 3.8), 6.6, back_offset, colors.back);
+    hill(7.0, (4.8, 4.6), 7.0, front_offset, colors.front);
+
+    painter.rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(1.0, ui.visuals().widgets.noninteractive.bg_stroke.color),
+        egui::StrokeKind::Inside,
+    );
+
+    ui.ctx()
+        .request_repaint_after(Duration::from_millis(LOADER_FRAME_MS));
+    response
+}
+
+/// A loader with a line of text under it, centred in the space available (for empty areas).
+pub fn loading_message(ui: &mut egui::Ui, text: &str) {
+    const BLOCK_HEIGHT: f32 = 84.0; // scene + gap + one line of text, roughly
+    ui.vertical_centered(|ui| {
+        ui.add_space(((ui.available_height() - BLOCK_HEIGHT) / 2.0).max(0.0));
+        landscape_loader(ui, 56.0);
+        ui.add_space(8.0);
+        ui.label(text);
+    });
+}
+
+/// How bright the dot at `slot` (0..1 around the ring) is while the lead dot is at `head` (0..1):
+/// 1.0 at the head, fading steadily to nearly 0.0 just ahead of it (the dot that left the longest ago).
+pub(crate) fn trail_strength(head: f32, slot: f32) -> f32 {
+    1.0 - (head - slot).rem_euclid(1.0)
+}
+
+/// A small "busy" indicator: dots orbit a ring, fading behind the lead dot.
+/// It keeps the UI repainting, so only call it while something is actually loading.
+pub fn busy_indicator(ui: &mut egui::Ui, diameter: f32) -> egui::Response {
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(diameter), egui::Sense::hover());
+    if ui.is_rect_visible(rect) {
+        let time = ui.input(|i| i.time);
+        let head = (time / BUSY_SECS_PER_TURN).fract() as f32;
+        let color = ui.visuals().text_color();
+        let ring = diameter * 0.4; // radius of the ring the dots sit on
+        let dot = (diameter * 0.09).max(1.0); // radius of the biggest dot
+
+        for k in 0..BUSY_DOTS {
+            let slot = k as f32 / BUSY_DOTS as f32;
+            let strength = trail_strength(head, slot);
+            let angle = slot * TAU - FRAC_PI_2; // start at the top and go clockwise
+            let pos = rect.center() + ring * egui::Vec2::angled(angle);
+            ui.painter().circle_filled(
+                pos,
+                dot * (0.5 + 0.5 * strength),
+                color.gamma_multiply(0.15 + 0.85 * strength * strength),
+            );
+        }
+        ui.ctx().request_repaint();
+    }
+    response
+}
+
+#[cfg(feature = "video")]
+/// A button with a loudspeaker drawn on it. `level` is the volume you hear (0.0 = silent): a
+/// silent speaker gets a cross, others get one or two sound waves.
+pub fn speaker_button(ui: &mut egui::Ui, level: f32, tooltip: &str) -> egui::Response {
+    let response = ui.add(egui::Button::new("").min_size(egui::vec2(28.0, 22.0)));
+    let c = response.rect.center();
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let stroke = egui::Stroke::new(1.5, color);
+    let painter = ui.painter();
+    let p = |dx: f32, dy: f32| egui::pos2(c.x + dx, c.y + dy);
+
+    // The speaker: a small box with a cone in front of it.
+    painter.rect_filled(
+        egui::Rect::from_min_max(p(-8.0, -2.5), p(-4.0, 2.5)),
+        0.0,
+        color,
+    );
+    painter.add(egui::Shape::convex_polygon(
+        vec![p(-4.5, -2.5), p(0.0, -6.0), p(0.0, 6.0), p(-4.5, 2.5)],
+        color,
+        egui::Stroke::NONE,
+    ));
+
+    if level <= 0.0 {
+        painter.line_segment([p(3.0, -3.0), p(8.0, 3.0)], stroke);
+        painter.line_segment([p(3.0, 3.0), p(8.0, -3.0)], stroke);
+    } else {
+        let waves = if level > 0.5 { 2 } else { 1 };
+        for wave in 1..=waves {
+            let radius = 3.5 * wave as f32 + 1.0;
+            let points: Vec<egui::Pos2> = (0..=8)
+                .map(|i| {
+                    let angle = -0.9 + 1.8 * i as f32 / 8.0;
+                    p(1.5 + radius * angle.cos(), radius * angle.sin())
+                })
+                .collect();
+            painter.add(egui::Shape::line(points, stroke));
         }
     }
     response.on_hover_text(tooltip)

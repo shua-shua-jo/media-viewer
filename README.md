@@ -45,11 +45,12 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Opens any folder and shows the photos and videos directly inside it (sorted by name by default).
 - Sort by name, date modified, or size, in either direction, from the toolbar. Name order is "natural": `img2.jpg` comes before `img10.jpg`.
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
-- Animated GIFs play and loop. Press `Space` to pause.
-- Videos: MP4, MOV, MKV, AVI, WebM, M4V. Videos open in your default player; builds made with the optional `video` feature play them inside the app ([details below](#optional-embedded-video-playback)).
+- Animated GIF, WebP, and APNG images play and loop. Press `Space` to pause or resume.
+- Videos: MP4, MOV, MKV, AVI, WebM, M4V. Default builds open videos in your system's default player; builds made with the optional `video` feature play them inside the app with seek and volume controls ([details below](#optional-embedded-video-playback)).
 - Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
-- Remembers your last folder, filter, sort order, subfolder setting and window size between runs ([where it's saved](#saved-settings)).
+- Background folder and thumbnail decoding keep the interface responsive. Thumbnail lists use separate cached low-resolution and sharper preview tiers.
+- Remembers your last folder, filter, sort order, subfolder setting, slideshow interval, maximized state and window size between runs ([where it's saved](#saved-settings)).
 
 **Opening files**
 - Open a folder, or a single photo or video: its folder opens with that file selected.
@@ -135,7 +136,7 @@ The screenshots below show favorites, zoom, opening files, and optional embedded
 **First-run warnings.** These downloads are not code-signed yet, so your system may warn you the first time you run the app.
 - **Windows:** SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **macOS:** if the app is blocked, run `xattr -d com.apple.quarantine ./media-viewer` once, then open it.
-- **Linux:** requires GTK 3, which most desktops include. If the file won't start, run `chmod +x media-viewer`.
+- **Linux:** the file dialog requires GTK 3, which most desktop distributions provide. If the downloaded file won't start, run `chmod +x media-viewer`.
 
 ### Verify your download
 
@@ -169,13 +170,13 @@ media-viewer "D:\Photos"         # opens a folder
 
 ### Saved settings
 
-With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting and window size (not the window position) in a small text file:
+With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting, slideshow interval, maximized state and window size (not the window position) in a small text file:
 
 | OS | File |
 |---|---|
 | Windows | `%APPDATA%\media-viewer\settings.txt` |
 | macOS | `~/Library/Application Support/media-viewer/settings.txt` |
-| Linux | `~/.config/media-viewer/settings.txt` |
+| Linux | `$XDG_CONFIG_HOME/media-viewer/settings.txt`, or `~/.config/media-viewer/settings.txt` when `XDG_CONFIG_HOME` is unset |
 
 Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 
@@ -189,9 +190,10 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `Delete` | Move to Recycle Bin / Trash |
 | `+` / `-` | Zoom in / out |
 | `0` | Reset zoom to fit |
-| `Space` | Play / pause (videos in builds with video, and animated GIFs) |
+| `Space` | Play / pause (videos in builds with video, and animated images) |
+| `M` | Mute / unmute embedded video sound |
 | `F11` | Toggle fullscreen mode |
-| `Esc` | Close the Keybinds window, or exit fullscreen |
+| `Esc` | Close the Keybinds window, leave the thumbnail grid, or exit fullscreen |
 | `S` | Start / stop slideshow |
 | `Ctrl+Z` | Undo delete (Windows and Linux) |
 | `F1` | Show / hide the Keybinds window |
@@ -210,7 +212,7 @@ Shortcuts are paused while you're typing in the number box.
 - **Linux only:** a few system libraries. On Ubuntu/Debian:
   ```bash
   sudo apt install libclang-dev libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev \
-    libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+    libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libasound2-dev
   ```
   Windows and macOS need nothing extra.
 
@@ -249,21 +251,11 @@ The default build is a single file that runs on its own. You can copy it anywher
 
 ### Optional: `.exe` file icon on Windows
 
-The window icon comes from `assets/icon.png`. To also set the icon of the `.exe` file itself (shown in File Explorer and the taskbar), add an `assets/icon.ico`, add `winresource = "0.1"` under `[build-dependencies]` in `Cargo.toml`, and create a `build.rs` next to `Cargo.toml`:
-
-```rust
-fn main() {
-    if std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "windows" {
-        let mut res = winresource::WindowsResource::new();
-        res.set_icon("assets/icon.ico");
-        res.compile().unwrap();
-    }
-}
-```
+The window icon comes from `assets/icon.png`. The executable icon is configured in `build.rs` using `assets/favicon.ico`, via the `winresource` build dependency already in `Cargo.toml`. Replace `assets/favicon.ico` with a valid Windows `.ico` file if you want to change the executable icon, then rebuild.
 
 ## Optional: embedded video playback
 
-The downloads on the Releases page open videos in your default player. You can build a version that plays them inside the app. It shows the picture only for now (no audio), and it needs FFmpeg to build.
+The downloads on the Releases page open videos in your default player. You can build a version that plays them inside the app, with decoded picture and sound. Embedded playback requires matching FFmpeg shared libraries and is not included in the default release downloads.
 
 1. Install [LLVM](https://llvm.org/) (Windows: `winget install LLVM.LLVM`) and set `LIBCLANG_PATH` to its `bin` folder.
 2. Get an FFmpeg **shared** build that includes the development files (headers and `.lib` files) and whose version matches the `ffmpeg-next` version in `Cargo.toml`. Set `FFMPEG_DIR` to the folder containing `include`, `lib` and `bin`.
@@ -273,7 +265,7 @@ The downloads on the Releases page open videos in your default player. You can b
    cargo run --release --features video
    ```
 
-Limitations of embedded playback: no audio, videos recorded in portrait on a phone may appear sideways, and videos wider than 1920 pixels are scaled down while decoding.
+Embedded playback also includes audio, seeking, a volume slider, playback end/replay, and display-matrix or legacy metadata rotation where FFmpeg can determine it. Videos wider than 1920 pixels are scaled down while decoding.
 
 ## Project structure
 
@@ -284,8 +276,10 @@ media-viewer/
 ├── LICENSE
 ├── SECURITY.md
 ├── deny.toml                 dependency audit settings (cargo-deny)
+├── build.rs                  Windows executable icon resource setup
 ├── assets/
-│   └── icon.png              window icon (required)
+│   ├── icon.png              window icon (required)
+│   └── favicon.ico           Windows executable icon used by build.rs
 ├── docs/
 │   ├── banner.png            header image
 │   └── screenshots/          images used in this README
@@ -323,6 +317,9 @@ media-viewer/
     └── video/                optional embedded video player
         ├── mod.rs            picks the real player or the stand-in
         ├── player.rs         FFmpeg decoding and playback (feature `video`)
+        ├── audio.rs          device playback, mute and volume (feature `video`)
+        ├── orient.rs         display-matrix and metadata rotation (feature `video`)
+        ├── pcm.rs            resampling and audio timing (feature `video`)
         └── stub.rs           stand-in used when built without the feature
 ```
 
@@ -352,6 +349,7 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `SLIDESHOW_DEFAULT_SECS` | `3` | Default slideshow interval, in seconds |
 | `UNDO_LIMIT` | `5` | Maximum number of deleted files that can be undone |
 | `MAX_SCAN_DEPTH` / `MAX_SCAN_FILES` | `12` / `100000` | Maximum subfolder depth and number of files listed |
+| `SCAN_STATUS_REFRESH_MS` | `100` | How often the background scan progress updates, in milliseconds |
 | `GIF_QUEUE_LEN` | `3` | Decoded GIF frames kept waiting in memory |
 | `THUMB_WORKERS` | `2` | Number of background decoder threads for thumbnails |
 | `THUMB_MAX_SIDE` | `256` | Maximum width or height of a thumbnail (pixels) |
@@ -361,25 +359,32 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `THUMB_SHARP_CACHE_MAX` | `24` | Maximum number of sharper thumbnails to keep in memory |
 | `THUMB_SHARP_DELAY_SECS` | `0.35` | How long scrolling or resizing must pause before sharper thumbnails load (seconds) |
 | `THUMB_PANEL_WIDTH` | `272.0` | Fixed width of the docked thumbnail panel, in points |
+| `LOADER_SUN_SECS` / `LOADER_MOUNTAIN_SECS` | `2.0` / `1.1` | Duration of the animated loading-landscape effects |
+| `LOADER_FRAME_MS` | `33` | Loading-animation repaint interval, roughly 30 FPS |
+| `BUSY_DOTS` / `BUSY_SECS_PER_TURN` | `8` / `1.0` | Busy indicator dot count and rotation speed |
+| `AUDIO_QUEUE_CHUNKS` | `32` | Decoded audio chunks waiting for the sound device in embedded playback |
+| `AUDIO_RESYNC_SECS` | `0.05` | Maximum tolerated picture/sound drift before resynchronizing |
+| `AUDIO_DEFAULT_VOLUME` | `1.0` | Starting embedded-video volume |
+| `VIDEO_VOLUME_SLIDER_LENGTH` | `90.0` | Floating embedded-video volume control width, in points |
 
 Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48 MB for a 12-megapixel photo). Lower the preload numbers if memory matters more than speed.
 
 ## Known limitations
 
-- Videos open in your default player unless the app was built with the optional `video` feature, which is picture only (no audio yet).
-- Animated WebP and APNG files show only their first frame.
-- Videos show a generic icon in the thumbnails.
-- The grid pauses full-size loading and playback behind it.
+- Videos open in your default player unless the app was built with the optional `video` feature.
+- Embedded-video support depends on the FFmpeg codecs and shared libraries available on the build machine.
+- Video thumbnails show a generic icon.
+- The full-window thumbnail grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
 - Favorites added or removed outside the app aren't noticed until you reopen the folder.
-- Subfolders are shown only when you tick **View → Include subfolders** (up to 100,000 files, 12 levels deep). Large scans can briefly freeze the window.
+- Subfolders are shown only when you tick **View → Include subfolders** (up to 100,000 files, 12 levels deep).
 - Favorites are tracked per opened folder: a favorite made while browsing a subfolder directly lives in that subfolder's own `Favorites` folder.
 - Each file opened from Windows Explorer starts a new window.
 - "Date" sorting uses the file's last-modified time, not the date a photo was taken.
 - The window size is remembered, but not its position.
 - Slideshows display photos only; video files are skipped.
-- Undo delete isn't available on macOS.
-- The slideshow interval isn't remembered between runs.
+- Delete is supported through the system Recycle Bin / Trash mechanism, while undo is available on Windows and Linux only.
+- Embedded-video playback can use extra CPU and memory while decoding, and videos wider than 1920 pixels are scaled down.
 
 ## Security and changelog
 

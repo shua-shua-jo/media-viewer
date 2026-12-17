@@ -1,6 +1,6 @@
 [package]
 name = "media-viewer"
-version = "1.3.0"
+version = "1.4.0"
 edition = "2024"
 description = "Lightweight photo and video viewer with favorites"
 license = "MIT"
@@ -9,15 +9,16 @@ readme = "README.md"
 
 [features]
 default = []
-video = ["dep:ffmpeg-next"]
+video = ["dep:ffmpeg-next", "dep:cpal"]
 
 [dependencies]
-eframe = "0.37.0"
+eframe = "0.38.0"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp"] }
 open = "5.4.5"
 rfd = "0.18.0"
 trash = "5.2.9"
 ffmpeg-next = { version = "9.0", optional = true }
+cpal = { version = "0.16", optional = true }
 
 [build-dependencies]
 winresource = "0.1.34"
@@ -26,3 +27,16 @@ winresource = "0.1.34"
 lto = "thin"
 codegen-units = 1
 strip = true
+
+# Everyday runs (`cargo run`): your own code rebuilds quickly, but dependencies are optimized,
+# so image decoding and egui don't crawl in debug builds.
+[profile.dev.package."*"]
+opt-level = 2
+
+# `cargo run --profile fast`: close to release speed with much quicker rebuilds.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false
