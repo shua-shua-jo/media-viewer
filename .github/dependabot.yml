@@ -8,6 +8,9 @@ updates:
     ignore:
       - dependency-name: 'ffmpeg-next'
       - dependency-name: 'ffmpeg-sys-next'
+      - dependency-name: 'cpal'
+        update-types:
+          ['version-update:semver-major', 'version-update:semver-minor']
 
   - package-ecosystem: github-actions
     directory: '/'
