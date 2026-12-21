@@ -88,3 +88,11 @@ pub const AUDIO_DEFAULT_VOLUME: f32 = 1.0;
 /// Length of the floating volume slider (points).
 #[allow(dead_code)]
 pub const VIDEO_VOLUME_SLIDER_LENGTH: f32 = 90.0;
+/// Shifts the picture against the sound, in seconds. Positive shows the picture later. Use it if
+/// your headphones hide some of their delay (Bluetooth often does), so the picture runs ahead of
+/// the sound: try 0.15, then adjust by ear.
+#[allow(dead_code)]
+pub const AUDIO_SYNC_OFFSET_SECS: f64 = 0.0;
+/// How long a video waits for the sound card to start (seconds) before it plays without sound.
+#[allow(dead_code)]
+pub const AUDIO_START_WAIT_SECS: f64 = 2.0;

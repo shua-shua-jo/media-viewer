@@ -7,7 +7,8 @@
 
 use super::{audio, orient, pcm};
 use crate::config::{
-    AUDIO_RESYNC_SECS, VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN, VIDEO_VOLUME_SLIDER_LENGTH,
+    AUDIO_RESYNC_SECS, AUDIO_START_WAIT_SECS, VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN,
+    VIDEO_VOLUME_SLIDER_LENGTH,
 };
 use crate::widgets::{loading_message, speaker_button};
 use std::path::{Path, PathBuf};
@@ -123,6 +124,10 @@ pub struct Player {
     audio_tx: Sender<audio::Cmd>,
     /// True while the volume slider is showing (the pointer is on the speaker or the slider).
     volume_open: bool,
+    /// Quarter turns the user added with L / R (view only), on top of `rotation`.
+    extra_turns: u8,
+    /// When the player was created, so the start-up wait for sound can time out.
+    opened: Instant,
 }
 
 impl Player {
@@ -162,11 +167,18 @@ impl Player {
             audio,
             audio_tx,
             volume_open: false,
+            extra_turns: 0,
+            opened: Instant::now(),
         })
     }
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    /// The user's own view rotation for this video, in quarter turns clockwise.
+    pub fn set_extra_turns(&mut self, turns: u8) {
+        self.extra_turns = turns % 4;
     }
 
     /// Play / pause (or replay if the video has finished).
@@ -232,7 +244,7 @@ impl Player {
             return;
         }
 
-        let turns = self.rotation.load(Ordering::Relaxed);
+        let turns = (self.rotation.load(Ordering::Relaxed) + self.extra_turns) % 4;
         ui.vertical(|ui| {
             let controls_height = 36.0;
             let image_height = (ui.available_height() - controls_height).max(40.0);
@@ -385,6 +397,14 @@ impl Player {
 
             let Some(f) = &self.pending else { break };
             if self.awaiting_anchor {
+                // At the very start, wait for the sound card (the first time it can take a
+                // second), so picture and sound begin together instead of the picture running
+                // ahead and then being pulled back when the sound finally starts.
+                if self.audio.is_starting()
+                    && self.opened.elapsed().as_secs_f64() < AUDIO_START_WAIT_SECS
+                {
+                    break;
+                }
                 self.clock.set(f.pts);
                 self.awaiting_anchor = false;
             }

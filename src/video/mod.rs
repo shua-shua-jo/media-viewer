@@ -22,3 +22,6 @@ mod orient;
 // it, but it is always compiled and tested.
 #[cfg_attr(not(feature = "video"), allow(dead_code))]
 mod pcm;
+// The volume and mute switch. Always compiled, so settings can remember it in any build.
+mod loudness;
+pub use loudness::{muted, set_muted, set_volume, volume};

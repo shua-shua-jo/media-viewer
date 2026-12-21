@@ -23,4 +23,8 @@ impl Player {
     pub fn toggle_pause(&mut self) {
         match *self {}
     }
+
+    pub fn set_extra_turns(&mut self, _turns: u8) {
+        match *self {}
+    }
 }

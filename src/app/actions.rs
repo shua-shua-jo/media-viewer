@@ -85,12 +85,20 @@ impl App {
         }
     }
 
+    /// Photos can always be turned in the view; videos only while the embedded player is showing them.
+    pub(super) fn can_rotate(&self, media: &Media) -> bool {
+        match media.kind {
+            Kind::Image => true,
+            Kind::Video => self.player.is_some(),
+        }
+    }
+
     /// Rotates only the on-screen view. The file on disk is not touched.
     pub(super) fn rotate_current(&mut self, clockwise: bool) {
         let Some(media) = self.items.get(self.index).cloned() else {
             return;
         };
-        if media.kind != Kind::Image {
+        if !self.can_rotate(&media) {
             return;
         }
         let r = self.rotations.entry(media.path).or_insert(0);
