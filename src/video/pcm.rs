@@ -265,6 +265,21 @@ pub fn toggled_mute(volume: f32, muted: bool) -> (f32, bool) {
     }
 }
 
+/// Picks the sample rate to open the sound card at. The file's own rate (`wanted`) is best,
+/// because then nothing has to be resampled; if none of the card's `(min, max)` ranges covers it,
+/// the card's default is used.
+pub fn choose_rate(wanted: u32, default: u32, supported: &[(u32, u32)]) -> u32 {
+    if wanted > 0
+        && supported
+            .iter()
+            .any(|&(lo, hi)| (lo..=hi).contains(&wanted))
+    {
+        wanted
+    } else {
+        default
+    }
+}
+
 /// Audio is the master clock. If the picture's clock has drifted more than `threshold` seconds
 /// from the sound's, returns the time the picture should jump to; otherwise `None`.
 pub fn resync_target(video_now: f64, audio_now: f64, threshold: f64) -> Option<f64> {
@@ -492,5 +507,17 @@ mod tests {
         assert_eq!(toggled_mute(0.8, true), (0.8, false)); // unmute to the same level
         assert_eq!(toggled_mute(0.0, false), (0.5, false)); // slider at zero: bring sound back
         assert_eq!(toggled_mute(0.03, true), (0.5, false));
+    }
+
+    #[test]
+    fn the_files_own_rate_is_used_when_the_card_can_do_it() {
+        assert_eq!(choose_rate(44100, 48000, &[(8000, 96000)]), 44100);
+        assert_eq!(choose_rate(44100, 48000, &[(48000, 48000)]), 48000); // fixed-rate card
+        assert_eq!(
+            choose_rate(44100, 48000, &[(8000, 16000), (44100, 48000)]),
+            44100
+        );
+        assert_eq!(choose_rate(0, 48000, &[(8000, 96000)]), 48000); // unknown file rate
+        assert_eq!(choose_rate(44100, 48000, &[]), 48000); // card listed nothing
     }
 }

@@ -9,7 +9,7 @@ use eframe::egui;
 use super::App;
 use super::thumb_panel::ThumbMode;
 use crate::config::{IMAGE_EXTS, SLIDESHOW_CHOICES, VIDEO_EXTS};
-use crate::media::{Filter, Kind, Media, Sort};
+use crate::media::{Filter, Media, Sort};
 use crate::recycle;
 use crate::widgets::{Arrow, arrow_button, heart_button};
 
@@ -197,19 +197,16 @@ impl App {
             }
         });
 
-        let is_image = current
-            .as_ref()
-            .map(|m| m.kind == Kind::Image)
-            .unwrap_or(false);
+        let can_rotate = current.as_ref().is_some_and(|m| self.can_rotate(m));
         if ui
-            .add_enabled(is_image, egui::Button::new("↺"))
+            .add_enabled(can_rotate, egui::Button::new("↺"))
             .on_hover_text("Rotate left (L)")
             .clicked()
         {
             self.rotate_current(false);
         }
         if ui
-            .add_enabled(is_image, egui::Button::new("↻"))
+            .add_enabled(can_rotate, egui::Button::new("↻"))
             .on_hover_text("Rotate right (R)")
             .clicked()
         {

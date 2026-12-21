@@ -10,6 +10,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::config::AUDIO_DEFAULT_VOLUME;
 use crate::config::{SLIDESHOW_CHOICES, SLIDESHOW_DEFAULT_SECS};
 use crate::media::{Filter, Sort};
 
@@ -29,6 +30,9 @@ pub struct Settings {
     pub include_subfolders: bool,
     /// Seconds each photo is shown in the slideshow (always one of `SLIDESHOW_CHOICES`).
     pub slideshow_secs: u32,
+    /// Video volume (0.0 to 1.0) and whether it is muted.
+    pub volume: f32,
+    pub muted: bool,
 }
 
 impl Default for Settings {
@@ -41,6 +45,8 @@ impl Default for Settings {
             maximized: false,
             include_subfolders: false,
             slideshow_secs: SLIDESHOW_DEFAULT_SECS,
+            volume: AUDIO_DEFAULT_VOLUME,
+            muted: false,
         }
     }
 }
@@ -92,6 +98,8 @@ impl Settings {
         out.push_str(&format!("maximized={}\n", self.maximized));
         out.push_str(&format!("subfolders={}\n", self.include_subfolders));
         out.push_str(&format!("slideshow_secs={}\n", self.slideshow_secs));
+        out.push_str(&format!("volume={:.2}\n", self.volume));
+        out.push_str(&format!("muted={}\n", self.muted));
         out
     }
 }
@@ -135,6 +143,14 @@ fn parse(text: &str) -> Settings {
                     s.slideshow_secs = secs;
                 }
             }
+            "volume" => {
+                if let Ok(v) = value.trim().parse::<f32>()
+                    && v.is_finite()
+                {
+                    s.volume = v.clamp(0.0, 1.0);
+                }
+            }
+            "muted" => s.muted = value.trim() == "true",
             _ => {} // unknown keys (for example from a newer version) are ignored
         }
     }
@@ -223,6 +239,8 @@ mod tests {
             maximized: true,
             include_subfolders: true,
             slideshow_secs: 10,
+            volume: 0.35,
+            muted: true,
         }
     }
 
@@ -291,5 +309,15 @@ mod tests {
             parse("slideshow_secs=abc\n").slideshow_secs,
             SLIDESHOW_DEFAULT_SECS
         );
+    }
+    #[test]
+    fn volume_is_clamped_and_garbage_is_ignored() {
+        assert_eq!(parse("volume=0.4\n").volume, 0.4);
+        assert_eq!(parse("volume=7\n").volume, 1.0);
+        assert_eq!(parse("volume=-3\n").volume, 0.0);
+        assert_eq!(parse("volume=loud\n").volume, AUDIO_DEFAULT_VOLUME);
+        assert_eq!(parse("volume=NaN\n").volume, AUDIO_DEFAULT_VOLUME);
+        assert!(parse("muted=true\n").muted);
+        assert!(!parse("muted=maybe\n").muted);
     }
 }

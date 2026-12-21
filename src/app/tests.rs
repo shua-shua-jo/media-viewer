@@ -570,3 +570,27 @@ fn choosing_the_size_that_is_already_active_changes_nothing() {
 
     assert_eq!(app.thumb_restore_anchor, None);
 }
+
+#[test]
+fn photos_rotate_in_quarter_turns_and_wrap_around() {
+    let mut app = app_with(&["a.jpg"]);
+    let path = PathBuf::from("a.jpg");
+
+    app.rotate_current(true);
+    app.rotate_current(true);
+    assert_eq!(app.rotations[&path], 2);
+    app.rotate_current(false);
+    assert_eq!(app.rotations[&path], 1);
+    app.rotate_current(false);
+    app.rotate_current(false);
+    assert_eq!(app.rotations[&path], 3); // wrapped below zero
+}
+
+#[test]
+fn videos_only_rotate_while_the_embedded_player_is_running() {
+    let mut app = app_with_kinds(&[("a.mp4", Kind::Video)]);
+
+    app.rotate_current(true);
+
+    assert!(app.rotations.is_empty()); // no player here, so nothing to turn
+}

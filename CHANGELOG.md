@@ -4,6 +4,17 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Added
+- `L` / `R` also rotate videos in the embedded player (view only; the file is never changed).
+- Volume and mute are remembered between runs.
+- A build-time sound sync offset (`AUDIO_SYNC_OFFSET_SECS` in `config.rs`) for headphones that hide their delay.
+
+### Changed
+- The sound card is opened at the video's own sample rate when it supports it, avoiding resampling.
+- The video player's play/pause button is now an icon, and the volume control opens when you hover the speaker; clicking the speaker mutes and unmutes.
+
 ## [1.4.0] - 2026 12-16
 
 ### Added
