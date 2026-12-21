@@ -267,7 +267,9 @@ impl Player {
                     None => loading_message(ui, "Loading video…"),
                 }
             });
-            self.controls(ui);
+            if self.texture.is_some() {
+                self.controls(ui);
+            }
         });
 
         self.schedule_repaint(&ctx);
@@ -288,31 +290,49 @@ impl Player {
                 self.toggle_pause();
             }
 
-            let mut t = self.scrub.unwrap_or(self.position);
-            if self.duration > 0.0 {
-                // Leave room on the right for the time and, if there is sound, the speaker.
-                let reserved = if sound { 120.0 + 40.0 } else { 120.0 };
-                ui.spacing_mut().slider_width = (ui.available_width() - reserved).max(60.0);
-                let resp = ui.add(egui::Slider::new(&mut t, 0.0..=self.duration).show_value(false));
-                if resp.changed() {
-                    self.scrub = Some(t);
+            // Everything else is laid out from the right edge: the speaker and the time sit flush
+            // right, and the seek bar takes all the space left in between.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if sound {
+                    let icon = speaker_button(ui, audio::effective_volume(), "Mute / unmute (M)");
+                    if icon.clicked() {
+                        audio::toggle_mute();
+                    }
+                    speaker = Some(icon.rect);
                 }
-                // Seek when the drag ends (or for a keyboard/click change that isn't a drag).
-                if (resp.drag_stopped() || (resp.changed() && !resp.dragged()))
-                    && let Some(target) = self.scrub.take()
-                {
-                    self.seek(target);
-                }
-            }
-            ui.label(format!("{} / {}", fmt_time(t), fmt_time(self.duration)));
 
-            if sound {
-                let icon = speaker_button(ui, audio::effective_volume(), "Mute / unmute (M)");
-                if icon.clicked() {
-                    audio::toggle_mute();
+                // The time gets a fixed width (sized for the video's length), so the seek bar
+                // doesn't change size as the digits tick over.
+                let mut t = self.scrub.unwrap_or(self.position);
+                let widest = format!("{0} / {0}", fmt_time(self.duration));
+                let font = egui::TextStyle::Body.resolve(ui.style());
+                let time_width = ui
+                    .painter()
+                    .layout_no_wrap(widest, font, ui.visuals().text_color())
+                    .size()
+                    .x
+                    + 8.0;
+                ui.add_sized(
+                    egui::vec2(time_width, ui.spacing().interact_size.y),
+                    egui::Label::new(format!("{} / {}", fmt_time(t), fmt_time(self.duration))),
+                );
+
+                if self.duration > 0.0 {
+                    ui.spacing_mut().slider_width =
+                        (ui.available_width() - ui.spacing().item_spacing.x).max(60.0);
+                    let resp =
+                        ui.add(egui::Slider::new(&mut t, 0.0..=self.duration).show_value(false));
+                    if resp.changed() {
+                        self.scrub = Some(t);
+                    }
+                    // Seek when the drag ends (or for a keyboard/click change that isn't a drag).
+                    if (resp.drag_stopped() || (resp.changed() && !resp.dragged()))
+                        && let Some(target) = self.scrub.take()
+                    {
+                        self.seek(target);
+                    }
                 }
-                speaker = Some(icon.rect);
-            }
+            });
         });
 
         match speaker {
@@ -356,7 +376,11 @@ impl Player {
                     ui.spacing_mut().slider_width = VIDEO_VOLUME_SLIDER_LENGTH;
                     // Muted shows as zero: the handle sits at the left.
                     let mut level = audio::effective_volume();
-                    let resp = ui.add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false));
+                    let resp = ui.add(
+                        egui::Slider::new(&mut level, 0.0..=1.0)
+                            .vertical()
+                            .show_value(false),
+                    );
                     if resp.changed() {
                         audio::set_volume(level);
                         audio::set_muted(false);
