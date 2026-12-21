@@ -8,9 +8,9 @@
 use super::{audio, orient, pcm};
 use crate::config::{
     AUDIO_RESYNC_SECS, AUDIO_START_WAIT_SECS, VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN,
-    VIDEO_VOLUME_SLIDER_LENGTH,
+    VIDEO_VOLUME_HOVER_MARGIN, VIDEO_VOLUME_SLIDER_LENGTH,
 };
-use crate::widgets::{loading_message, speaker_button};
+use crate::widgets::{PlayIcon, hover_zone, loading_message, play_button, speaker_button};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -124,6 +124,10 @@ pub struct Player {
     audio_tx: Sender<audio::Cmd>,
     /// True while the volume slider is showing (the pointer is on the speaker or the slider).
     volume_open: bool,
+    /// Where the volume panel was drawn last frame (so the pointer can be kept "inside" it).
+    volume_panel: Option<egui::Rect>,
+    /// True while the volume slider is being dragged, so the panel stays open if the pointer strays.
+    volume_dragging: bool,
     /// Quarter turns the user added with L / R (view only), on top of `rotation`.
     extra_turns: u8,
     /// When the player was created, so the start-up wait for sound can time out.
@@ -167,6 +171,8 @@ impl Player {
             audio,
             audio_tx,
             volume_open: false,
+            volume_panel: None,
+            volume_dragging: false,
             extra_turns: 0,
             opened: Instant::now(),
         })
@@ -271,14 +277,14 @@ impl Player {
         let sound = self.audio.is_ready();
         let mut speaker = None;
         ui.horizontal(|ui| {
-            let label = if self.ended {
-                "Replay"
+            let (icon, tip) = if self.ended {
+                (PlayIcon::Replay, "Replay (Space)")
             } else if self.clock.playing {
-                "Pause"
+                (PlayIcon::Pause, "Pause (Space)")
             } else {
-                "Play"
+                (PlayIcon::Play, "Play (Space)")
             };
-            if ui.button(label).clicked() {
+            if play_button(ui, icon, tip).clicked() {
                 self.toggle_pause();
             }
 
@@ -301,59 +307,65 @@ impl Player {
             ui.label(format!("{} / {}", fmt_time(t), fmt_time(self.duration)));
 
             if sound {
-                let icon = speaker_button(ui, audio::effective_volume(), "Volume (M mutes)");
+                let icon = speaker_button(ui, audio::effective_volume(), "Mute / unmute (M)");
                 if icon.clicked() {
-                    self.volume_open = !self.volume_open;
+                    audio::toggle_mute();
                 }
                 speaker = Some(icon.rect);
             }
         });
 
         match speaker {
-            Some(icon) if self.volume_open => self.show_volume_popup(ui.ctx(), icon),
-            Some(_) => {}
-            None => self.volume_open = false, // no sound (any more): nothing to adjust
+            Some(icon) => self.update_volume_panel(ui.ctx(), icon),
+            None => {
+                // No sound (any more): nothing to adjust.
+                self.volume_open = false;
+                self.volume_panel = None;
+                self.volume_dragging = false;
+            }
         }
     }
 
-    /// A small floating panel above the speaker: a vertical volume slider and a Mute button.
-    /// It closes when the speaker is clicked again, or anywhere outside the panel.
-    fn show_volume_popup(&mut self, ctx: &egui::Context, icon: egui::Rect) {
-        let popup = egui::Area::new(egui::Id::unique("video_volume"))
+    /// Shows the volume slider in a floating panel above the speaker while the pointer is on the
+    /// speaker, on the panel, or in the margin around them (it stays open during a drag too).
+    fn update_volume_panel(&mut self, ctx: &egui::Context, icon: egui::Rect) {
+        let panel = if self.volume_open {
+            self.volume_panel
+        } else {
+            None
+        };
+        let zone = hover_zone(icon, panel, VIDEO_VOLUME_HOVER_MARGIN);
+        let hovering = ctx
+            .input(|i| i.pointer.hover_pos())
+            .is_some_and(|p| zone.contains(p));
+
+        self.volume_open = hovering || self.volume_dragging;
+        if !self.volume_open {
+            self.volume_panel = None;
+            self.volume_dragging = false;
+            return;
+        }
+
+        let mut dragging = false;
+        let shown = egui::Area::new(egui::Id::unique("video_volume"))
             .order(egui::Order::Foreground)
             .fixed_pos(icon.center_top() - egui::vec2(0.0, 6.0))
             .pivot(egui::Align2::CENTER_BOTTOM)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.horizontal_centered(|ui| {
-                        ui.spacing_mut().slider_width = VIDEO_VOLUME_SLIDER_LENGTH;
-                        // Muted shows as zero: the handle sits at the bottom.
-                        let label = if audio::muted() { "Unmute" } else { "Mute" };
-                        if ui.small_button(label).clicked() {
-                            audio::toggle_mute();
-                        }
-                        let mut level = audio::effective_volume();
-                        let resp =
-                            ui.add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false));
-                        if resp.changed() {
-                            audio::set_volume(level);
-                            audio::set_muted(false);
-                        }
-                    });
+                    ui.spacing_mut().slider_width = VIDEO_VOLUME_SLIDER_LENGTH;
+                    // Muted shows as zero: the handle sits at the left.
+                    let mut level = audio::effective_volume();
+                    let resp = ui.add(egui::Slider::new(&mut level, 0.0..=1.0).show_value(false));
+                    if resp.changed() {
+                        audio::set_volume(level);
+                        audio::set_muted(false);
+                    }
+                    dragging = resp.dragged();
                 });
             });
-
-        // A press anywhere else closes it (a press on the speaker is left to the speaker itself).
-        let panel = popup.response.rect;
-        let pressed_elsewhere = ctx.input(|i| {
-            i.pointer.any_pressed()
-                && i.pointer
-                    .interact_pos()
-                    .is_some_and(|p| !panel.contains(p) && !icon.contains(p))
-        });
-        if pressed_elsewhere {
-            self.volume_open = false;
-        }
+        self.volume_panel = Some(shown.response.rect);
+        self.volume_dragging = dragging;
     }
 
     /// Takes everything the decoder has produced and shows the newest frame that is due.

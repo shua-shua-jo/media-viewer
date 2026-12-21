@@ -96,3 +96,7 @@ pub const AUDIO_SYNC_OFFSET_SECS: f64 = 0.0;
 /// How long a video waits for the sound card to start (seconds) before it plays without sound.
 #[allow(dead_code)]
 pub const AUDIO_START_WAIT_SECS: f64 = 2.0;
+/// How far (points) around the speaker and the volume panel the pointer can wander before the
+/// panel closes.
+#[allow(dead_code)]
+pub const VIDEO_VOLUME_HOVER_MARGIN: f32 = 10.0;

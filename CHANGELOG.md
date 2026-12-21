@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 - The sound card is opened at the video's own sample rate when it supports it, avoiding resampling.
+- The video player's play/pause button is now an icon, and the volume control opens when you hover the speaker; clicking the speaker mutes and unmutes.
 
 ## [1.4.0] - 2026 12-16
 

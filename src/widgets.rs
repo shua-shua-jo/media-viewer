@@ -393,3 +393,84 @@ pub fn speaker_button(ui: &mut egui::Ui, level: f32, tooltip: &str) -> egui::Res
     }
     response.on_hover_text(tooltip)
 }
+
+/// Which symbol a playback button shows.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+#[derive(Clone, Copy, PartialEq)]
+pub enum PlayIcon {
+    Play,
+    Pause,
+    Replay,
+}
+
+/// A play / pause / replay button with the symbol drawn from shapes, so it needs no font or emoji.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+pub fn play_button(ui: &mut egui::Ui, icon: PlayIcon, tooltip: &str) -> egui::Response {
+    let response = ui.add(egui::Button::new("").min_size(egui::vec2(32.0, 22.0)));
+    let c = response.rect.center();
+    let color = ui.style().interact(&response).fg_stroke.color;
+    let painter = ui.painter();
+
+    match icon {
+        PlayIcon::Play => {
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    egui::pos2(c.x - 3.5, c.y - 5.5),
+                    egui::pos2(c.x - 3.5, c.y + 5.5),
+                    egui::pos2(c.x + 5.5, c.y),
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+        }
+        PlayIcon::Pause => {
+            for left in [c.x - 4.5, c.x + 1.5] {
+                painter.rect_filled(
+                    egui::Rect::from_min_max(
+                        egui::pos2(left, c.y - 5.5),
+                        egui::pos2(left + 3.0, c.y + 5.5),
+                    ),
+                    0.0,
+                    color,
+                );
+            }
+        }
+        PlayIcon::Replay => {
+            // An almost-complete circle with an arrowhead where it ends, near the top.
+            let radius = 5.5;
+            let (start, end_angle) = (-0.7_f32, 4.36_f32); // radians
+            let points: Vec<egui::Pos2> = (0..=16)
+                .map(|i| {
+                    let a = start + (end_angle - start) * i as f32 / 16.0;
+                    c + radius * egui::Vec2::angled(a)
+                })
+                .collect();
+            painter.add(egui::Shape::line(points, egui::Stroke::new(1.6, color)));
+
+            let tip_base = c + radius * egui::Vec2::angled(end_angle);
+            let along = egui::vec2(-end_angle.sin(), end_angle.cos()); // direction of travel
+            let across = egui::vec2(-along.y, along.x);
+            painter.add(egui::Shape::convex_polygon(
+                vec![
+                    tip_base + along * 3.5,
+                    tip_base - along * 1.0 + across * 3.0,
+                    tip_base - along * 1.0 - across * 3.0,
+                ],
+                color,
+                egui::Stroke::NONE,
+            ));
+        }
+    }
+    response.on_hover_text(tooltip)
+}
+
+/// The area where the pointer keeps the volume panel open: the speaker, and (while the panel is
+/// showing) the panel and everything between them, plus `margin` all round.
+#[cfg_attr(not(feature = "video"), allow(dead_code))]
+pub fn hover_zone(icon: egui::Rect, panel: Option<egui::Rect>, margin: f32) -> egui::Rect {
+    match panel {
+        Some(panel) => icon.union(panel),
+        None => icon,
+    }
+    .expand(margin)
+}
