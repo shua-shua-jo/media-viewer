@@ -1,0 +1,55 @@
+name: Set up FFmpeg
+description: >
+  Downloads the prebuilt LGPL "shared" FFmpeg (headers, import libraries, DLLs / .so files) that the
+  `video` feature is built and bundled with, checks its checksum, and points the build at it.
+  Used by ci.yml and release.yml. Windows and Linux only (macOS builds have no embedded video).
+
+inputs:
+  series:
+    required: false
+    default: '9.0'
+
+runs:
+  using: composite
+  steps:
+    - name: Download and unpack FFmpeg
+      shell: bash
+      env:
+        SERIES: ${{ inputs.series }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS" in
+          Windows) PLATFORM=win64;   EXT=zip ;;
+          Linux)   PLATFORM=linux64; EXT=tar.xz ;;
+          *) echo "No prebuilt FFmpeg for $RUNNER_OS"; exit 1 ;;
+        esac
+
+        # "latest" is a rolling release: the newest build of this FFmpeg series. The exact version
+        # is recorded below, and shipped inside every download.
+        FILE="ffmpeg-n${SERIES}-latest-${PLATFORM}-lgpl-shared-${SERIES}.${EXT}"
+        BASE="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+        DEST="$RUNNER_TEMP/ffmpeg"
+        mkdir -p "$DEST"
+        cd "$DEST"
+
+        curl -fsSL --retry 3 -O "$BASE/$FILE"
+        curl -fsSL --retry 3 -O "$BASE/checksums.sha256"
+        grep -F "$FILE" checksums.sha256 | sha256sum -c -
+
+        if [ "$EXT" = zip ]; then 7z x -y "$FILE" > /dev/null; else tar xJf "$FILE"; fi
+        rm "$FILE"
+
+        ROOT=$(find "$DEST" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+        if [ "$RUNNER_OS" = Windows ]; then
+          echo "FFMPEG_DIR=$(cygpath -w "$ROOT")" >> "$GITHUB_ENV"
+          cygpath -w "$ROOT/bin" >> "$GITHUB_PATH"
+          # bindgen (used by ffmpeg-sys-next) needs libclang; the Windows runner has LLVM installed.
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+          VERSION_LINE=$("$ROOT/bin/ffmpeg.exe" -version 2>&1 | sed -n 1p)
+        else
+          echo "FFMPEG_DIR=$ROOT" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$ROOT/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
+        fi
+        echo "FFMPEG_VERSION_LINE=$VERSION_LINE" >> "$GITHUB_ENV"
+        echo "Using: $VERSION_LINE"

@@ -25,8 +25,8 @@ times vary, but valid reports are taken seriously and you will be credited in th
 - It reads photos and videos from the folder you open, and writes only to a `Favorites` subfolder inside it.
 - Deleting a file moves it to the Recycle Bin / Trash. The app never permanently deletes files.
 - Rotation and zoom change only the on-screen view, never your files.
-- It does not collect telemetry and does not intentionally make network connections.
-- It saves your last folder, filter, sort order and window size in a small settings file in your user config folder. Nothing is sent anywhere.
+- It does not collect telemetry and does not intentionally make network connections. Videos are opened with FFmpeg restricted to local files, so a crafted video cannot make it fetch anything from the network.
+- It saves your last folder, filter, sort order, slideshow interval, volume and window size in a small settings file in your user config folder. Nothing is sent anywhere.
 
 ## Verifying a download
 
@@ -52,3 +52,4 @@ gh attestation verify <downloaded-file> --repo shua-shua-jo/media-viewer
 - Release builds are not code-signed yet, so Windows SmartScreen and macOS Gatekeeper may show a warning
   the first time you run the app.
 - The app decodes image files using the existing third-party `image` library. Animated GIF frames and thumbnails are also decoded in background workers using that same library. This adds no network activity or dependencies. Keeping the app updated is the best protection against malformed-file bugs.
+- The Windows and Linux downloads include FFmpeg (unmodified LGPL builds) to play videos. FFmpeg is a large C library that reads untrusted files, so malformed-video bugs are a realistic risk. Each release bundles the newest FFmpeg 9.0 patch release available at build time, so keep the app updated. The macOS downloads do not include FFmpeg.

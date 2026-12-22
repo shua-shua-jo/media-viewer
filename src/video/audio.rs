@@ -491,7 +491,7 @@ fn audio_loop(
     stop: &AtomicBool,
 ) -> Result<(), String> {
     ffmpeg::init().map_err(err)?;
-    let mut input = ffmpeg::format::input(&path).map_err(err)?;
+    let mut input = super::open_local(path).map_err(err)?;
 
     let (a_index, time_base, mut decoder) = {
         let stream = input

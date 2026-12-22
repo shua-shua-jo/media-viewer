@@ -3,6 +3,9 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # A dry run: builds and packages everything so you can download the archives from the run page,
+  # but publishes nothing. Start it from the Actions tab ("Run workflow"), on any branch.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -15,6 +18,8 @@ env:
 jobs:
   verify:
     name: Check tag matches Cargo.toml
+    # Skipped on a manual dry run (there is no tag to check).
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7
@@ -30,34 +35,45 @@ jobs:
   build:
     name: Build ${{ matrix.label }}
     needs: verify
+    # `verify` is skipped on a dry run, and that must not skip the builds too.
+    if: ${{ !cancelled() && (needs.verify.result == 'success' || needs.verify.result == 'skipped') }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
+          # Windows and Linux downloads include video playback (FFmpeg bundled with the program).
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             label: windows-x86_64
             ext: '.exe'
             archive: zip
+            features: video
           # Built on an older Ubuntu so the program runs on more Linux distributions.
           - os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
             label: linux-x86_64
             ext: ''
             archive: tar.gz
+            features: video
+            # Look for the bundled FFmpeg libraries in the `lib` folder next to the program.
+            # (--disable-new-dtags makes the setting apply to FFmpeg's own libraries too.)
+            rustflags: '-C link-arg=-Wl,--disable-new-dtags -C link-arg=-Wl,-rpath,$ORIGIN/lib'
+          # macOS has no embedded video yet: videos open in the default player.
           # Apple Silicon (M1/M2/M3...)
           - os: macos-latest
             target: aarch64-apple-darwin
             label: macos-arm64
             ext: ''
             archive: tar.gz
+            features: ''
           # Intel Macs (cross-compiled on the Apple Silicon runner)
           - os: macos-latest
             target: x86_64-apple-darwin
             label: macos-x86_64
             ext: ''
             archive: tar.gz
+            features: ''
     steps:
       - uses: actions/checkout@v7
 
@@ -67,17 +83,28 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.target }}
+          key: ${{ matrix.target }}-${{ matrix.features }}
 
       - name: Install Linux libraries
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y libclang-dev libgtk-3-dev libxcb-render0-dev \
-            libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev
+            libxcb-shape0-dev libxcb-xfixes0-dev libxkbcommon-dev libssl-dev \
+            libasound2-dev
+
+      - name: Set up FFmpeg
+        if: matrix.features == 'video'
+        uses: ./.github/actions/setup-ffmpeg
 
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
+        shell: bash
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
+        run: |
+          FLAGS=""
+          if [ -n "${{ matrix.features }}" ]; then FLAGS="--features ${{ matrix.features }}"; fi
+          cargo build --release --locked --target ${{ matrix.target }} $FLAGS
 
       - name: Package
         shell: bash
@@ -92,14 +119,72 @@ jobs:
           cp "$BIN" "$NAME/"
           cp README.md "$NAME/"
           if [ -f LICENSE ]; then cp LICENSE "$NAME/"; fi
+
+          if [ "${{ matrix.features }}" = "video" ]; then
+            # FFmpeg is bundled as separate libraries (not compiled into the program), together
+            # with its license text and the exact version, as the LGPL asks.
+            FF="$FFMPEG_DIR"
+            if [ "$RUNNER_OS" = "Windows" ]; then FF="$(cygpath -u "$FFMPEG_DIR")"; fi
+            mkdir "$NAME/licenses"
+            cp THIRD_PARTY_NOTICES.md "$NAME/"
+            cp "$FF/LICENSE.txt" "$NAME/licenses/FFmpeg-LICENSE.txt"
+            echo "$FFMPEG_VERSION_LINE" > "$NAME/licenses/FFmpeg-VERSION.txt"
+
+            # Only the libraries the program needs (including the ones those need).
+            LIBS="avcodec avformat avutil swresample swscale"
+            if [ "$RUNNER_OS" = "Windows" ]; then
+              for lib in $LIBS; do cp "$FF"/bin/"$lib"-*.dll "$NAME/"; done
+            else
+              mkdir "$NAME/lib"
+              for lib in $LIBS; do cp -a "$FF"/lib/lib"$lib".so* "$NAME/lib/"; done
+            fi
+          fi
+
           if [ "${{ matrix.archive }}" = "zip" ]; then
             7z a "$NAME.zip" "$NAME"
           else
             tar czf "$NAME.tar.gz" "$NAME"
           fi
           echo "ASSET=$NAME.${{ matrix.archive }}" >> "$GITHUB_ENV"
+          echo "BUNDLE=$NAME" >> "$GITHUB_ENV"
+          echo "APP_NAME=$APP_NAME" >> "$GITHUB_ENV"
+
+          # Sizes, so a growing download is noticed.
+          {
+            echo "### ${{ matrix.label }}"
+            echo "- Download: $(du -h "$NAME.${{ matrix.archive }}" | cut -f1)"
+            echo "- Unpacked: $(du -sh "$NAME" | cut -f1)"
+            if [ -n "${FFMPEG_VERSION_LINE:-}" ]; then echo "- $FFMPEG_VERSION_LINE"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Start the packaged program with only its own folder to find FFmpeg in, to prove the
+      # bundle is complete. `--video-check` loads FFmpeg and exits without opening a window.
+      - name: Smoke test the bundle (Windows)
+        if: matrix.features == 'video' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # A PATH with no FFmpeg on it, so only the DLLs in the bundle can be found.
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          $exe = Join-Path $PWD "$env:BUNDLE\$env:APP_NAME.exe"
+          $p = Start-Process -FilePath $exe -ArgumentList '--video-check' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Video self-check failed (exit code $($p.ExitCode))" }
+
+      - name: Smoke test the bundle (Linux)
+        if: matrix.features == 'video' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          cd "$BUNDLE"
+          # Without LD_LIBRARY_PATH, so only the bundled `lib` folder can supply FFmpeg.
+          echo "--- libraries ---"
+          env -u LD_LIBRARY_PATH ldd "./$APP_NAME"
+          if env -u LD_LIBRARY_PATH ldd "./$APP_NAME" | grep -q "not found"; then
+            echo "A library is missing from the bundle (see 'not found' above)."
+            exit 1
+          fi
+          env -u LD_LIBRARY_PATH "./$APP_NAME" --video-check
 
       - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/')
         uses: actions/attest-build-provenance@v4
         with:
           subject-path: ${{ env.ASSET }}
@@ -113,6 +198,8 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: build
+    # A dry run stops after the builds: nothing is published.
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v7

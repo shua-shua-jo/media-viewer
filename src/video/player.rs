@@ -634,7 +634,7 @@ fn decode_loop(
     ctx: &egui::Context,
 ) -> Result<(), String> {
     ffmpeg::init().map_err(err)?;
-    let input = ffmpeg::format::input(&path).map_err(err)?;
+    let input = super::open_local(path).map_err(err)?;
     let duration = (input.duration() as f64 / 1_000_000.0).max(0.0);
 
     let (v_index, time_base, tag_rotation, decoder) = {
@@ -751,5 +751,19 @@ fn decode_loop(
                 at_end = true;
             }
         }
+    }
+}
+
+/// For `--video-check`: confirms FFmpeg loads and can decode H.264 video and AAC sound.
+/// Returns the process exit code (0 means fine).
+pub fn self_check() -> i32 {
+    if ffmpeg::init().is_err() {
+        return 1;
+    }
+    let found = |id| ffmpeg::decoder::find(id).is_some();
+    if found(ffmpeg::codec::Id::H264) && found(ffmpeg::codec::Id::AAC) {
+        0
+    } else {
+        1
     }
 }
