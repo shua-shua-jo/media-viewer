@@ -7,12 +7,12 @@
 #[cfg(feature = "video")]
 mod player;
 #[cfg(feature = "video")]
-pub use player::Player;
+pub use player::{Player, self_check};
 
 #[cfg(not(feature = "video"))]
 mod stub;
 #[cfg(not(feature = "video"))]
-pub use stub::Player;
+pub use stub::{Player, self_check};
 // Pure helpers for rotated videos. Only the `video` build uses them, but they are always tested.
 #[cfg(feature = "video")]
 mod audio;
@@ -25,12 +25,6 @@ mod pcm;
 // The volume and mute switch. Always compiled, so settings can remember it in any build.
 mod loudness;
 pub use loudness::{muted, set_muted, set_volume, volume};
-
-#[cfg(feature = "video")]
-pub use player::{Player, self_check};
-// ...and in the non-video section:
-#[cfg(not(feature = "video"))]
-pub use stub::{Player, self_check};
 
 /// Opens a media file for reading, allowing local files only. The app never plays anything but
 /// files on disk, so refusing every other protocol means a crafted "video" that is really a

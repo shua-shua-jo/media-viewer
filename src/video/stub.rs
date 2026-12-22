@@ -27,8 +27,9 @@ impl Player {
     pub fn set_extra_turns(&mut self, _turns: u8) {
         match *self {}
     }
-    /// The `--video-check` result for a build with no embedded video.
-    pub fn self_check() -> i32 {
-        2
-    }
+}
+
+/// The `--video-check` result for a build with no embedded video.
+pub fn self_check() -> i32 {
+    2
 }
