@@ -1,8 +1,7 @@
 name: Set up FFmpeg
 description: >
-  Downloads the prebuilt LGPL "shared" FFmpeg (headers, import libraries, DLLs / .so files) that the
-  `video` feature is built and bundled with, checks its checksum, and points the build at it.
-  Used by ci.yml and release.yml. Windows and Linux only (macOS builds have no embedded video).
+  Downloads the prebuilt LGPL shared FFmpeg, verifies its checksum,
+  and configures the build environment. Windows and Linux only.
 
 inputs:
   series:
@@ -16,40 +15,108 @@ runs:
       shell: bash
       env:
         SERIES: ${{ inputs.series }}
+        GH_TOKEN: ${{ github.token }}
       run: |
         set -euo pipefail
+
         case "$RUNNER_OS" in
-          Windows) PLATFORM=win64;   EXT=zip ;;
-          Linux)   PLATFORM=linux64; EXT=tar.xz ;;
-          *) echo "No prebuilt FFmpeg for $RUNNER_OS"; exit 1 ;;
+          Windows)
+            PLATFORM=win64
+            EXT=zip
+            ;;
+          Linux)
+            PLATFORM=linux64
+            EXT=tar.xz
+            ;;
+          *)
+            echo "No prebuilt FFmpeg for $RUNNER_OS"
+            exit 1
+            ;;
         esac
 
-        # "latest" is a rolling release: the newest build of this FFmpeg series. The exact version
-        # is recorded below, and shipped inside every download.
-        FILE="ffmpeg-n${SERIES}-latest-${PLATFORM}-lgpl-shared-${SERIES}.${EXT}"
-        BASE="https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
         DEST="$RUNNER_TEMP/ffmpeg"
         mkdir -p "$DEST"
         cd "$DEST"
 
-        curl -fsSL --retry 3 -O "$BASE/$FILE"
-        curl -fsSL --retry 3 -O "$BASE/checksums.sha256"
+        API="https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
+
+        echo "Fetching FFmpeg release metadata..."
+
+        RELEASE=$(curl -fsSL --retry 3 \
+          -H "Accept: application/vnd.github+json" \
+          ${GH_TOKEN:+-H "Authorization: Bearer $GH_TOKEN"} \
+          "$API")
+
+        # Find the exact LGPL shared asset for the requested series.
+        FILE=$(echo "$RELEASE" | jq -r \
+          --arg series "$SERIES" \
+          --arg platform "$PLATFORM" \
+          --arg ext "$EXT" \
+          '.assets[].name |
+           select(test("^ffmpeg-n" + $series + "-latest-" +
+             $platform + "-lgpl-shared-" + $series + "\\." + $ext + "$"))' |
+          head -n 1)
+
+        if [ -z "$FILE" ]; then
+          echo "::error::No LGPL shared FFmpeg asset found for series $SERIES ($PLATFORM)."
+          echo "Available release assets:"
+          echo "$RELEASE" | jq -r '.assets[].name'
+          exit 1
+        fi
+
+        echo "Selected asset: $FILE"
+
+        URL=$(echo "$RELEASE" | jq -r \
+          --arg file "$FILE" \
+          '.assets[] | select(.name == $file) | .browser_download_url')
+
+        CHECKSUM_URL=$(echo "$RELEASE" | jq -r \
+          '.assets[] |
+           select(.name == "checksums.sha256") |
+           .browser_download_url')
+
+        if [ -z "$URL" ] || [ -z "$CHECKSUM_URL" ]; then
+          echo "::error::Missing download URL or checksums.sha256"
+          exit 1
+        fi
+
+        curl -fSL --retry 3 "$URL" -o "$FILE"
+        curl -fSL --retry 3 "$CHECKSUM_URL" -o checksums.sha256
+
+        echo "Verifying SHA-256..."
         grep -F "$FILE" checksums.sha256 | sha256sum -c -
 
-        if [ "$EXT" = zip ]; then 7z x -y "$FILE" > /dev/null; else tar xJf "$FILE"; fi
-        rm "$FILE"
+        echo "Extracting FFmpeg..."
+        if [ "$EXT" = zip ]; then
+          7z x -y "$FILE" > /dev/null
+        else
+          tar xJf "$FILE"
+        fi
+
+        rm "$FILE" checksums.sha256
 
         ROOT=$(find "$DEST" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+
+        if [ -z "$ROOT" ]; then
+          echo "::error::FFmpeg extraction directory not found"
+          exit 1
+        fi
+
         if [ "$RUNNER_OS" = Windows ]; then
           echo "FFMPEG_DIR=$(cygpath -w "$ROOT")" >> "$GITHUB_ENV"
           cygpath -w "$ROOT/bin" >> "$GITHUB_PATH"
-          # bindgen (used by ffmpeg-sys-next) needs libclang; the Windows runner has LLVM installed.
+
           echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+
           VERSION_LINE=$("$ROOT/bin/ffmpeg.exe" -version 2>&1 | sed -n 1p)
         else
           echo "FFMPEG_DIR=$ROOT" >> "$GITHUB_ENV"
           echo "LD_LIBRARY_PATH=$ROOT/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-          VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
+
+          VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" \
+            "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
         fi
+
         echo "FFMPEG_VERSION_LINE=$VERSION_LINE" >> "$GITHUB_ENV"
+
         echo "Using: $VERSION_LINE"
