@@ -72,12 +72,21 @@ runs:
         $bin >> $env:GITHUB_PATH
 
         # Verify
-        $version = & $ffmpeg.FullName -version 2>&1 |
-          Select-Object -First 1
+        Write-Host "Verifying FFmpeg..."
 
-        if ($LASTEXITCODE -ne 0) {
-          throw "FFmpeg verification failed."
+        $versionOutput = & $ffmpeg.FullName -version 2>&1
+        $exitCode = $LASTEXITCODE
+
+        if ($exitCode -ne 0) {
+            Write-Host ($versionOutput | Out-String)
+            throw "FFmpeg verification failed with exit code $exitCode."
         }
+
+        $version = $versionOutput[0]
+
+        "FFMPEG_VERSION_LINE=$version" >> $env:GITHUB_ENV
+
+        Write-Host "Successfully installed: $version"
 
         "FFMPEG_VERSION_LINE=$version" >> $env:GITHUB_ENV
 
