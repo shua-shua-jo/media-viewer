@@ -1,17 +1,91 @@
 name: Set up FFmpeg
 description: >
-  Downloads the prebuilt LGPL shared FFmpeg, verifies its checksum,
-  and configures the build environment. Windows and Linux only.
+  Downloads Gyan.dev Essentials FFmpeg for Windows
+  and BtbN LGPL shared FFmpeg for Linux.
 
 inputs:
   series:
     required: false
-    default: '9.0'
+    default: '9.1'
 
 runs:
   using: composite
   steps:
-    - name: Download and unpack FFmpeg
+    # Windows: Gyan.dev Essentials Build
+    - name: Download and setup FFmpeg (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = "Stop"
+
+        $base = "https://www.gyan.dev/ffmpeg/builds"
+        $file = "ffmpeg-release-essentials.zip"
+        $url = "$base/$file"
+        $checksumUrl = "$url.sha256"
+
+        $dest = "$env:RUNNER_TEMP\ffmpeg"
+        $zip = "$env:RUNNER_TEMP\$file"
+
+        Write-Host "Downloading Gyan.dev FFmpeg Essentials..."
+
+        Invoke-WebRequest -Uri $url -OutFile $zip
+
+        # Download SHA256 checksum
+        $checksum = (Invoke-WebRequest -Uri $checksumUrl).Content
+
+        $expectedHash = [regex]::Match(
+          $checksum,
+          '[a-fA-F0-9]{64}'
+        ).Value
+
+        if (!$expectedHash) {
+          throw "Could not retrieve SHA256 checksum."
+        }
+
+        # Verify archive
+        $actualHash = (Get-FileHash $zip -Algorithm SHA256).Hash
+
+        if ($actualHash -ne $expectedHash.ToUpper()) {
+          throw "FFmpeg SHA256 checksum verification failed!"
+        }
+
+        Write-Host "SHA256 verification successful."
+
+        # Extract
+        New-Item -ItemType Directory -Force $dest | Out-Null
+        Expand-Archive -Path $zip -DestinationPath $dest -Force
+
+        # Locate executable
+        $ffmpeg = Get-ChildItem $dest -Filter ffmpeg.exe -Recurse |
+          Select-Object -First 1
+
+        if (!$ffmpeg) {
+          throw "FFmpeg executable not found."
+        }
+
+        $bin = $ffmpeg.Directory.FullName
+        $root = Split-Path $bin -Parent
+
+        # Configure environment
+        "FFMPEG_DIR=$root" >> $env:GITHUB_ENV
+        "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
+        $bin >> $env:GITHUB_PATH
+
+        # Verify
+        $version = & $ffmpeg.FullName -version 2>&1 |
+          Select-Object -First 1
+
+        if ($LASTEXITCODE -ne 0) {
+          throw "FFmpeg verification failed."
+        }
+
+        "FFMPEG_VERSION_LINE=$version" >> $env:GITHUB_ENV
+
+        Write-Host "Using: $version"
+
+    # Linux: Keep BtbN LGPL shared build
+    - name: Download and setup FFmpeg (Linux)
+      if: runner.os == 'Linux'
       shell: bash
       env:
         SERIES: ${{ inputs.series }}
@@ -19,20 +93,8 @@ runs:
       run: |
         set -euo pipefail
 
-        case "$RUNNER_OS" in
-          Windows)
-            PLATFORM=win64
-            EXT=zip
-            ;;
-          Linux)
-            PLATFORM=linux64
-            EXT=tar.xz
-            ;;
-          *)
-            echo "No prebuilt FFmpeg for $RUNNER_OS"
-            exit 1
-            ;;
-        esac
+        PLATFORM=linux64
+        EXT=tar.xz
 
         DEST="$RUNNER_TEMP/ffmpeg"
         mkdir -p "$DEST"
@@ -47,7 +109,6 @@ runs:
           ${GH_TOKEN:+-H "Authorization: Bearer $GH_TOKEN"} \
           "$API")
 
-        # Find the exact LGPL shared asset for the requested series.
         FILE=$(echo "$RELEASE" | jq -r \
           --arg series "$SERIES" \
           --arg platform "$PLATFORM" \
@@ -59,7 +120,6 @@ runs:
 
         if [ -z "$FILE" ]; then
           echo "::error::No LGPL shared FFmpeg asset found for series $SERIES ($PLATFORM)."
-          echo "Available release assets:"
           echo "$RELEASE" | jq -r '.assets[].name'
           exit 1
         fi
@@ -87,11 +147,7 @@ runs:
         grep -F "$FILE" checksums.sha256 | sha256sum -c -
 
         echo "Extracting FFmpeg..."
-        if [ "$EXT" = zip ]; then
-          7z x -y "$FILE" > /dev/null
-        else
-          tar xJf "$FILE"
-        fi
+        tar xJf "$FILE"
 
         rm "$FILE" checksums.sha256
 
@@ -102,20 +158,12 @@ runs:
           exit 1
         fi
 
-        if [ "$RUNNER_OS" = Windows ]; then
-          echo "FFMPEG_DIR=$(cygpath -w "$ROOT")" >> "$GITHUB_ENV"
-          cygpath -w "$ROOT/bin" >> "$GITHUB_PATH"
+        echo "FFMPEG_DIR=$ROOT" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$ROOT/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+        echo "$ROOT/bin" >> "$GITHUB_PATH"
 
-          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
-
-          VERSION_LINE=$("$ROOT/bin/ffmpeg.exe" -version 2>&1 | sed -n 1p)
-        else
-          echo "FFMPEG_DIR=$ROOT" >> "$GITHUB_ENV"
-          echo "LD_LIBRARY_PATH=$ROOT/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-
-          VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" \
-            "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
-        fi
+        VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" \
+          "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
 
         echo "FFMPEG_VERSION_LINE=$VERSION_LINE" >> "$GITHUB_ENV"
 
