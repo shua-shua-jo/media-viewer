@@ -252,7 +252,7 @@ The program is created at:
 | Windows | `target\release\media-viewer.exe` |
 | macOS / Linux | `target/release/media-viewer` |
 
-The default build is a single file that runs on its own. You can copy it anywhere, pin it to the taskbar, or make a shortcut. (A build with the `video` feature also needs FFmpeg's DLLs; see below.)
+A default build is a single file that runs on its own. You can copy it anywhere, pin it to the taskbar, or make a shortcut. A build with the `video` feature also needs matching FFmpeg shared libraries (DLLs on Windows or `.so` files on Linux); see below.
 
 ### Optional: `.exe` file icon on Windows
 
@@ -280,6 +280,7 @@ media-viewer/
 ├── CHANGELOG.md
 ├── LICENSE
 ├── SECURITY.md
+├── THIRD_PARTY_NOTICES.md      bundled FFmpeg and third-party notices
 ├── deny.toml                 dependency audit settings (cargo-deny)
 ├── build.rs                  Windows executable icon resource setup
 ├── assets/
@@ -395,6 +396,7 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 
 - See [SECURITY.md](SECURITY.md) for how to report a vulnerability and what the app does and doesn't do.
 - See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
+- See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled FFmpeg licensing and source information.
 
 ## Dependencies
 
