@@ -28,3 +28,8 @@ impl Player {
         match *self {}
     }
 }
+
+/// The `--video-check` result for a build with no embedded video.
+pub fn self_check() -> i32 {
+    2
+}

@@ -357,6 +357,9 @@ fn sample_layout(format: ffmpeg::format::Sample) -> Option<(SampleKind, bool)> {
         Sample::I64(t) => (SampleKind::I64, planar(t)),
         Sample::F32(t) => (SampleKind::F32, planar(t)),
         Sample::F64(t) => (SampleKind::F64, planar(t)),
+        // Newer FFmpeg versions add formats we can't play (such as DSD); older ones have none left over.
+        #[allow(unreachable_patterns)]
+        _ => return None,
     })
 }
 
@@ -491,7 +494,7 @@ fn audio_loop(
     stop: &AtomicBool,
 ) -> Result<(), String> {
     ffmpeg::init().map_err(err)?;
-    let mut input = ffmpeg::format::input(&path).map_err(err)?;
+    let mut input = super::open_local(path).map_err(err)?;
 
     let (a_index, time_base, mut decoder) = {
         let stream = input
