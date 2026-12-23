@@ -1,100 +1,21 @@
 name: Set up FFmpeg
 description: >
-  Downloads Gyan.dev Essentials FFmpeg for Windows
-  and BtbN LGPL shared FFmpeg for Linux.
+  Downloads the prebuilt BtbN LGPL "shared" FFmpeg (headers, import libraries, DLLs / .so files)
+  that the `video` feature is built and bundled with, checks its checksum, and points the build
+  at it. Used by ci.yml and release.yml. Windows and Linux only.
 
 inputs:
   series:
+    description: >
+      FFmpeg release series, for example 9.1. Keep it in step with the ffmpeg-next crate in
+      Cargo.lock (ffmpeg-next 9.1.x goes with FFmpeg 9.1).
     required: false
     default: '9.1'
 
 runs:
   using: composite
   steps:
-    # Windows: Gyan.dev Essentials Build
-    - name: Download and setup FFmpeg (Windows)
-      if: runner.os == 'Windows'
-      shell: pwsh
-      run: |
-        $ErrorActionPreference = "Stop"
-
-        $base = "https://www.gyan.dev/ffmpeg/builds"
-        $file = "ffmpeg-release-essentials.zip"
-        $url = "$base/$file"
-        $checksumUrl = "$url.sha256"
-
-        $dest = "$env:RUNNER_TEMP\ffmpeg"
-        $zip = "$env:RUNNER_TEMP\$file"
-
-        Write-Host "Downloading Gyan.dev FFmpeg Essentials..."
-
-        Invoke-WebRequest -Uri $url -OutFile $zip
-
-        # Download SHA256 checksum
-        $checksum = (Invoke-WebRequest -Uri $checksumUrl).Content
-
-        $expectedHash = [regex]::Match(
-          $checksum,
-          '[a-fA-F0-9]{64}'
-        ).Value
-
-        if (!$expectedHash) {
-          throw "Could not retrieve SHA256 checksum."
-        }
-
-        # Verify archive
-        $actualHash = (Get-FileHash $zip -Algorithm SHA256).Hash
-
-        if ($actualHash -ne $expectedHash.ToUpper()) {
-          throw "FFmpeg SHA256 checksum verification failed!"
-        }
-
-        Write-Host "SHA256 verification successful."
-
-        # Extract
-        New-Item -ItemType Directory -Force $dest | Out-Null
-        Expand-Archive -Path $zip -DestinationPath $dest -Force
-
-        # Locate executable
-        $ffmpeg = Get-ChildItem $dest -Filter ffmpeg.exe -Recurse |
-          Select-Object -First 1
-
-        if (!$ffmpeg) {
-          throw "FFmpeg executable not found."
-        }
-
-        $bin = $ffmpeg.Directory.FullName
-        $root = Split-Path $bin -Parent
-
-        # Configure environment
-        "FFMPEG_DIR=$root" >> $env:GITHUB_ENV
-        "LIBCLANG_PATH=C:\Program Files\LLVM\bin" >> $env:GITHUB_ENV
-        $bin >> $env:GITHUB_PATH
-
-        # Verify
-        Write-Host "Verifying FFmpeg..."
-
-        $versionOutput = & $ffmpeg.FullName -version 2>&1
-        $exitCode = $LASTEXITCODE
-
-        if ($exitCode -ne 0) {
-            Write-Host ($versionOutput | Out-String)
-            throw "FFmpeg verification failed with exit code $exitCode."
-        }
-
-        $version = $versionOutput[0]
-
-        "FFMPEG_VERSION_LINE=$version" >> $env:GITHUB_ENV
-
-        Write-Host "Successfully installed: $version"
-
-        "FFMPEG_VERSION_LINE=$version" >> $env:GITHUB_ENV
-
-        Write-Host "Using: $version"
-
-    # Linux: Keep BtbN LGPL shared build
-    - name: Download and setup FFmpeg (Linux)
-      if: runner.os == 'Linux'
+    - name: Download and unpack FFmpeg
       shell: bash
       env:
         SERIES: ${{ inputs.series }}
@@ -102,8 +23,14 @@ runs:
       run: |
         set -euo pipefail
 
-        PLATFORM=linux64
-        EXT=tar.xz
+        case "$RUNNER_OS" in
+          Windows) PLATFORM=win64;   EXT=zip ;;
+          Linux)   PLATFORM=linux64; EXT=tar.xz ;;
+          *) echo "::error::No prebuilt FFmpeg for $RUNNER_OS"; exit 1 ;;
+        esac
+
+        # Needed to read the release's file list (preinstalled on the runners; this is a safety net).
+        command -v jq > /dev/null || choco install jq -y --no-progress
 
         DEST="$RUNNER_TEMP/ffmpeg"
         mkdir -p "$DEST"
@@ -112,14 +39,15 @@ runs:
         API="https://api.github.com/repos/BtbN/FFmpeg-Builds/releases/tags/latest"
 
         echo "Fetching FFmpeg release metadata..."
-
         RELEASE=$(curl -fsSL --retry 3 \
           -H "Accept: application/vnd.github+json" \
           ${GH_TOKEN:+-H "Authorization: Bearer $GH_TOKEN"} \
           "$API")
 
+        # The LGPL, shared build of this series for this platform. (Not "essentials"/"full" builds
+        # from elsewhere: those are GPL, and static builds have no headers or libraries to link.)
         FILE=$(echo "$RELEASE" | jq -r \
-          --arg series "$SERIES" \
+          --arg series "${SERIES//./\\.}" \
           --arg platform "$PLATFORM" \
           --arg ext "$EXT" \
           '.assets[].name |
@@ -128,21 +56,16 @@ runs:
           head -n 1)
 
         if [ -z "$FILE" ]; then
-          echo "::error::No LGPL shared FFmpeg asset found for series $SERIES ($PLATFORM)."
+          echo "::error::No LGPL shared FFmpeg asset found for series $SERIES ($PLATFORM). Available files:"
           echo "$RELEASE" | jq -r '.assets[].name'
           exit 1
         fi
-
         echo "Selected asset: $FILE"
 
-        URL=$(echo "$RELEASE" | jq -r \
-          --arg file "$FILE" \
+        URL=$(echo "$RELEASE" | jq -r --arg file "$FILE" \
           '.assets[] | select(.name == $file) | .browser_download_url')
-
         CHECKSUM_URL=$(echo "$RELEASE" | jq -r \
-          '.assets[] |
-           select(.name == "checksums.sha256") |
-           .browser_download_url')
+          '.assets[] | select(.name == "checksums.sha256") | .browser_download_url')
 
         if [ -z "$URL" ] || [ -z "$CHECKSUM_URL" ]; then
           echo "::error::Missing download URL or checksums.sha256"
@@ -156,24 +79,33 @@ runs:
         grep -F "$FILE" checksums.sha256 | sha256sum -c -
 
         echo "Extracting FFmpeg..."
-        tar xJf "$FILE"
-
+        if [ "$EXT" = zip ]; then 7z x -y "$FILE" > /dev/null; else tar xJf "$FILE"; fi
         rm "$FILE" checksums.sha256
 
         ROOT=$(find "$DEST" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-
         if [ -z "$ROOT" ]; then
           echo "::error::FFmpeg extraction directory not found"
           exit 1
         fi
 
-        echo "FFMPEG_DIR=$ROOT" >> "$GITHUB_ENV"
-        echo "LD_LIBRARY_PATH=$ROOT/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
-        echo "$ROOT/bin" >> "$GITHUB_PATH"
+        # A usable development package has headers, libraries and the shared libraries themselves.
+        for dir in include lib bin; do
+          if [ ! -d "$ROOT/$dir" ]; then
+            echo "::error::$ROOT has no '$dir' folder, so this is not a shared development build."
+            exit 1
+          fi
+        done
 
-        VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" \
-          "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
-
+        if [ "$RUNNER_OS" = Windows ]; then
+          echo "FFMPEG_DIR=$(cygpath -w "$ROOT")" >> "$GITHUB_ENV"
+          cygpath -w "$ROOT/bin" >> "$GITHUB_PATH"
+          # bindgen (used by ffmpeg-sys-next) needs libclang; the Windows runner has LLVM installed.
+          echo 'LIBCLANG_PATH=C:\Program Files\LLVM\bin' >> "$GITHUB_ENV"
+          VERSION_LINE=$("$ROOT/bin/ffmpeg.exe" -version 2>&1 | sed -n 1p)
+        else
+          echo "FFMPEG_DIR=$ROOT" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$ROOT/lib:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          VERSION_LINE=$(LD_LIBRARY_PATH="$ROOT/lib" "$ROOT/bin/ffmpeg" -version 2>&1 | sed -n 1p)
+        fi
         echo "FFMPEG_VERSION_LINE=$VERSION_LINE" >> "$GITHUB_ENV"
-
         echo "Using: $VERSION_LINE"
