@@ -21,30 +21,13 @@ use cpal::{FromSample, Sample, SizedSample};
 use ffmpeg_next as ffmpeg;
 
 use super::pcm::{self, Resampler, SampleKind};
-use crate::config::{AUDIO_DEFAULT_VOLUME, AUDIO_QUEUE_CHUNKS};
+use crate::config::{AUDIO_QUEUE_CHUNKS, AUDIO_SYNC_OFFSET_SECS};
 
 // ---------------------------------------------------------------------------------------------
 // Volume and mute (shared by every video, so they carry over from one to the next)
 // ---------------------------------------------------------------------------------------------
 
-static VOLUME_BITS: AtomicU32 = AtomicU32::new(AUDIO_DEFAULT_VOLUME.to_bits());
-static MUTED: AtomicBool = AtomicBool::new(false);
-
-pub fn volume() -> f32 {
-    f32::from_bits(VOLUME_BITS.load(Ordering::Relaxed))
-}
-
-pub fn set_volume(volume: f32) {
-    VOLUME_BITS.store(volume.clamp(0.0, 1.0).to_bits(), Ordering::Relaxed);
-}
-
-pub fn muted() -> bool {
-    MUTED.load(Ordering::Relaxed)
-}
-
-pub fn set_muted(muted: bool) {
-    MUTED.store(muted, Ordering::Relaxed);
-}
+pub use super::loudness::{muted, set_muted, set_volume, volume};
 
 /// The volume you actually hear: zero while muted.
 pub fn effective_volume() -> f32 {
@@ -93,6 +76,11 @@ impl AudioShared {
     /// True once the sound card is playing this video's audio (so volume controls make sense).
     pub fn is_ready(&self) -> bool {
         self.state.load(Ordering::Relaxed) == STATE_READY
+    }
+
+    /// True while the audio thread is still finding out whether there is sound and opening the card.
+    pub fn is_starting(&self) -> bool {
+        self.state.load(Ordering::Relaxed) == STATE_STARTING
     }
 
     pub fn set_paused(&self, paused: bool) {
@@ -209,7 +197,7 @@ impl Mixer {
         match first_time {
             Some(t) => {
                 // The sound just written is heard `latency` from now.
-                let heard = (t - latency).max(0.0);
+                let heard = (t - latency - AUDIO_SYNC_OFFSET_SECS).max(0.0);
                 self.shared
                     .position_us
                     .store((heard * 1_000_000.0) as u64, Ordering::Relaxed);
@@ -221,8 +209,68 @@ impl Mixer {
     }
 }
 
+fn rate_of(rate: cpal::SampleRate) -> u32 {
+    rate.0
+}
+
+fn sample_rate_from_hz(hz: u32) -> cpal::SampleRate {
+    cpal::SampleRate(hz)
+}
+
 fn sample_rate_hz(config: &cpal::SupportedStreamConfig) -> u32 {
-    config.sample_rate().0
+    rate_of(config.sample_rate())
+}
+
+fn is_playable(format: cpal::SampleFormat) -> bool {
+    matches!(
+        format,
+        cpal::SampleFormat::F32
+            | cpal::SampleFormat::I16
+            | cpal::SampleFormat::U16
+            | cpal::SampleFormat::I32
+    )
+}
+
+/// The card's default setup, except that it is opened at the file's own sample rate when the
+/// card allows it, so nothing has to be resampled.
+fn choose_config(
+    device: &cpal::Device,
+    wanted_rate: u32,
+) -> Result<cpal::SupportedStreamConfig, String> {
+    let default = device.default_output_config().map_err(err)?;
+    let default_rate = sample_rate_hz(&default);
+    let channels = default.channels();
+    let same_kind = |c: &cpal::SupportedStreamConfigRange| {
+        c.channels() == channels && is_playable(c.sample_format())
+    };
+
+    let ranges: Vec<(u32, u32)> = device
+        .supported_output_configs()
+        .map(|configs| {
+            configs
+                .filter(|c| same_kind(c))
+                .map(|c| (rate_of(c.min_sample_rate()), rate_of(c.max_sample_rate())))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let rate = pcm::choose_rate(wanted_rate, default_rate, &ranges);
+    if rate == default_rate {
+        return Ok(default);
+    }
+    let better = device
+        .supported_output_configs()
+        .ok()
+        .and_then(|mut configs| {
+            configs.find_map(|c| {
+                if same_kind(&c) {
+                    c.try_with_sample_rate(sample_rate_from_hz(rate))
+                } else {
+                    None
+                }
+            })
+        });
+    Ok(better.unwrap_or(default))
 }
 
 fn build_stream<T>(
@@ -256,11 +304,12 @@ where
 fn start_output(
     shared: &Arc<AudioShared>,
     rx: Receiver<Chunk>,
+    wanted_rate: u32,
 ) -> Result<(cpal::Stream, Output), String> {
     let device = cpal::default_host()
         .default_output_device()
         .ok_or("no sound output device")?;
-    let supported = device.default_output_config().map_err(err)?;
+    let supported = choose_config(&device, wanted_rate)?;
     let output = Output {
         rate: sample_rate_hz(&supported),
         channels: usize::from(supported.channels()),
@@ -308,6 +357,9 @@ fn sample_layout(format: ffmpeg::format::Sample) -> Option<(SampleKind, bool)> {
         Sample::I64(t) => (SampleKind::I64, planar(t)),
         Sample::F32(t) => (SampleKind::F32, planar(t)),
         Sample::F64(t) => (SampleKind::F64, planar(t)),
+        // Newer FFmpeg versions add formats we can't play (such as DSD); older ones have none left over.
+        #[allow(unreachable_patterns)]
+        _ => return None,
     })
 }
 
@@ -442,7 +494,7 @@ fn audio_loop(
     stop: &AtomicBool,
 ) -> Result<(), String> {
     ffmpeg::init().map_err(err)?;
-    let mut input = ffmpeg::format::input(&path).map_err(err)?;
+    let mut input = super::open_local(path).map_err(err)?;
 
     let (a_index, time_base, mut decoder) = {
         let stream = input
@@ -465,7 +517,7 @@ fn audio_loop(
 
     let (tx, rx) = mpsc::sync_channel::<Chunk>(AUDIO_QUEUE_CHUNKS);
     // The stream stops playing when it is dropped, so it must live as long as this function.
-    let (_stream, output) = start_output(shared, rx)?;
+    let (_stream, output) = start_output(shared, rx, decoder.rate())?;
     shared.state.store(STATE_READY, Ordering::Relaxed);
 
     let mut feeder = Feeder {

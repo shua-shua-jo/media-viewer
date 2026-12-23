@@ -123,6 +123,8 @@ pub struct App {
 
 impl App {
     pub fn new(initial: Option<PathBuf>, ctx: egui::Context, settings: Settings) -> Self {
+        crate::video::set_volume(settings.volume);
+        crate::video::set_muted(settings.muted);
         let mut app = App {
             folder: None,
             all: Vec::new(),

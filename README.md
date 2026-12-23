@@ -133,6 +133,10 @@ The screenshots below show favorites, zoom, opening files, and optional embedded
 2. Unzip it and run `media-viewer` (`media-viewer.exe` on Windows).
 3. *(Optional)* [Verify the download](#verify-your-download).
 
+**Video playback in downloads.** Windows and Linux downloads play videos inside the app. macOS downloads open videos in the default player.
+
+**Linux:** keep the downloaded `lib` folder next to `media-viewer` when moving or running the program.
+
 **First-run warnings.** These downloads are not code-signed yet, so your system may warn you the first time you run the app.
 - **Windows:** SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 - **macOS:** if the app is blocked, run `xattr -d com.apple.quarantine ./media-viewer` once, then open it.
@@ -214,7 +218,8 @@ Shortcuts are paused while you're typing in the number box.
   sudo apt install libclang-dev libgtk-3-dev libxcb-render0-dev libxcb-shape0-dev \
     libxcb-xfixes0-dev libxkbcommon-dev libssl-dev libasound2-dev
   ```
-  Windows and macOS need nothing extra.
+  Windows and macOS need nothing extra for a default build.
+- **Video feature:** Building with `--features video` requires FFmpeg's development files. Set `FFMPEG_DIR` to the folder containing FFmpeg's `include`, `lib`, and `bin` directories. On Linux, also install `libasound2-dev` (included in the Ubuntu/Debian command above).
 
 ### Run
 
@@ -247,7 +252,7 @@ The program is created at:
 | Windows | `target\release\media-viewer.exe` |
 | macOS / Linux | `target/release/media-viewer` |
 
-The default build is a single file that runs on its own. You can copy it anywhere, pin it to the taskbar, or make a shortcut. (A build with the `video` feature also needs FFmpeg's DLLs; see below.)
+A default build is a single file that runs on its own. You can copy it anywhere, pin it to the taskbar, or make a shortcut. A build with the `video` feature also needs matching FFmpeg shared libraries (DLLs on Windows or `.so` files on Linux); see below.
 
 ### Optional: `.exe` file icon on Windows
 
@@ -255,7 +260,7 @@ The window icon comes from `assets/icon.png`. The executable icon is configured 
 
 ## Optional: embedded video playback
 
-The downloads on the Releases page open videos in your default player. You can build a version that plays them inside the app, with decoded picture and sound. Embedded playback requires matching FFmpeg shared libraries and is not included in the default release downloads.
+The Windows and Linux downloads play videos inside the app, while macOS downloads open videos in your default player. You can also build a version with embedded playback, with decoded picture and sound. Embedded playback requires matching FFmpeg shared libraries and is not included in default source builds.
 
 1. Install [LLVM](https://llvm.org/) (Windows: `winget install LLVM.LLVM`) and set `LIBCLANG_PATH` to its `bin` folder.
 2. Get an FFmpeg **shared** build that includes the development files (headers and `.lib` files) and whose version matches the `ffmpeg-next` version in `Cargo.toml`. Set `FFMPEG_DIR` to the folder containing `include`, `lib` and `bin`.
@@ -275,6 +280,7 @@ media-viewer/
 ├── CHANGELOG.md
 ├── LICENSE
 ├── SECURITY.md
+├── THIRD_PARTY_NOTICES.md      bundled FFmpeg and third-party notices
 ├── deny.toml                 dependency audit settings (cargo-deny)
 ├── build.rs                  Windows executable icon resource setup
 ├── assets/
@@ -390,6 +396,7 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 
 - See [SECURITY.md](SECURITY.md) for how to report a vulnerability and what the app does and doesn't do.
 - See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
+- See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for bundled FFmpeg licensing and source information.
 
 ## Dependencies
 

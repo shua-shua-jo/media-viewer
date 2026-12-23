@@ -4,7 +4,22 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [1.4.0] - 2026 12-16
+## Unreleased
+
+## [1.5.0] - 2026-12-23
+
+### Added
+- `L` / `R` also rotate videos in the embedded player (view only; the file is never changed).
+- Volume and mute are remembered between runs.
+- A build-time sound sync offset (`AUDIO_SYNC_OFFSET_SECS` in `config.rs`) for headphones that hide their delay.
+- Windows and Linux downloads now play videos (with sound) inside the app. macOS downloads still open videos in your default player.
+
+### Changed
+- The sound card is opened at the video's own sample rate when it supports it, avoiding resampling.
+- The video player's play/pause button is now an icon, and the volume control opens when you hover the speaker; clicking the speaker mutes and unmutes.
+- Videos are opened with FFmpeg limited to local files.
+
+## [1.4.0] - 2026-12-16
 
 ### Added
 - Animated WebP and APNG files now play, like GIFs.
@@ -76,7 +91,8 @@ First stable release.
 - Dependencies are audited for known vulnerabilities and licenses on every change and weekly.
 - The app contains no `unsafe` code and does not intentionally make network connections.
 
-[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.1.0...v1.2.0

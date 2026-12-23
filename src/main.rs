@@ -33,6 +33,11 @@ fn load_icon() -> egui::IconData {
 }
 
 fn main() -> eframe::Result {
+    // `media-viewer --video-check`: used by the release workflow to confirm the bundled FFmpeg
+    // libraries load. Opens no window; exits with 0 if video playback will work.
+    if std::env::args().any(|a| a == "--video-check") {
+        std::process::exit(video::self_check());
+    }
     // Optional: pass a folder on the command line, e.g. `cargo run --release -- C:\Photos`
     let initial = std::env::args().nth(1).map(PathBuf::from);
 

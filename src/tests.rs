@@ -10,6 +10,8 @@ use crate::media::{
     sort_media,
 };
 
+use eframe::egui::{Rect, pos2, vec2};
+
 /// Creates an empty, uniquely named folder under the system temp directory.
 fn temp_dir(tag: &str) -> PathBuf {
     let nanos = SystemTime::now()
@@ -378,4 +380,24 @@ fn the_mountain_swing_goes_from_0_to_1_and_repeats() {
         let v = loader_bob(1.0e7 + step as f64 * 0.013, period, 0.25);
         assert!((0.0..=1.0).contains(&v), "v = {v}");
     }
+}
+#[test]
+fn the_volume_hover_zone_covers_the_speaker_the_panel_and_the_gap_between() {
+    use crate::widgets::hover_zone;
+
+    let icon = Rect::from_min_size(pos2(100.0, 200.0), vec2(28.0, 22.0));
+    let panel = Rect::from_min_size(pos2(60.0, 150.0), vec2(110.0, 36.0));
+
+    // Closed: only around the speaker.
+    let closed = hover_zone(icon, None, 10.0);
+    assert!(closed.contains(pos2(114.0, 211.0)));
+    assert!(closed.contains(pos2(114.0, 195.0))); // just above it, inside the margin
+    assert!(!closed.contains(pos2(114.0, 160.0))); // where the panel will appear
+
+    // Open: the panel, the gap between panel and speaker, and the margin are all inside.
+    let open = hover_zone(icon, Some(panel), 10.0);
+    assert!(open.contains(pos2(114.0, 160.0)));
+    assert!(open.contains(pos2(114.0, 192.0))); // the gap
+    assert!(!open.contains(pos2(114.0, 100.0))); // far above
+    assert!(!open.contains(pos2(300.0, 211.0))); // far to the side
 }

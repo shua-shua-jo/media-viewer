@@ -63,6 +63,8 @@ impl App {
             } else {
                 maximized
             },
+            volume: crate::video::volume(),
+            muted: crate::video::muted(),
         }
     }
 }

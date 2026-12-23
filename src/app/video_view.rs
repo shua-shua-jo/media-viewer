@@ -27,6 +27,7 @@ impl App {
         }
 
         if let Some(player) = &mut self.player {
+            player.set_extra_turns(self.rotations.get(&media.path).copied().unwrap_or(0));
             player.show(ui);
             return;
         }
