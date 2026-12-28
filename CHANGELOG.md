@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+- Video thumbnail builds extract and display a picture in the thumbnail panel and full-window grid for supported video files. Builds without embedded video playback continue to show the generic video icon.
+- Video thumbnail decoding recognizes supported video extensions case-insensitively and applies display-matrix or legacy metadata rotation when available.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

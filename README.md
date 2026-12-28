@@ -47,7 +47,7 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
 - Animated GIF, WebP, and APNG images play and loop. Press `Space` to pause or resume.
 - Videos: MP4, MOV, MKV, AVI, WebM, M4V. Default builds open videos in your system's default player; builds made with the optional `video` feature play them inside the app with seek and volume controls ([details below](#optional-embedded-video-playback)).
-- Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it.
+- Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it. Builds with embedded video support show extracted video thumbnails; builds without it show a generic video icon.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
 - Background folder and thumbnail decoding keep the interface responsive. Thumbnail lists use separate cached low-resolution and sharper preview tiers.
 - Remembers your last folder, filter, sort order, subfolder setting, slideshow interval, maximized state and window size between runs ([where it's saved](#saved-settings)).
@@ -326,6 +326,7 @@ media-viewer/
         ├── audio.rs          device playback, mute and volume (feature `video`)
         ├── orient.rs         display-matrix and metadata rotation (feature `video`)
         ├── pcm.rs            resampling and audio timing (feature `video`)
+        ├── thumb.rs          video thumbnail extraction (feature `video`)
         └── stub.rs           stand-in used when built without the feature
 ```
 
@@ -372,6 +373,8 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `AUDIO_RESYNC_SECS` | `0.05` | Maximum tolerated picture/sound drift before resynchronizing |
 | `AUDIO_DEFAULT_VOLUME` | `1.0` | Starting embedded-video volume |
 | `VIDEO_VOLUME_SLIDER_LENGTH` | `90.0` | Floating embedded-video volume control width, in points |
+| `VIDEO_THUMB_SEEK_FRACTION` | `0.1` | Where a video thumbnail frame is sought from (fraction of duration) |
+| `VIDEO_THUMB_MAX_PACKETS` | `600` | Maximum packets read while looking for a decodable thumbnail frame |
 
 Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48 MB for a 12-megapixel photo). Lower the preload numbers if memory matters more than speed.
 
@@ -379,7 +382,7 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 
 - Videos open in your default player unless the app was built with the optional `video` feature.
 - Embedded-video support depends on the FFmpeg codecs and shared libraries available on the build machine.
-- Video thumbnails show a generic icon.
+- Video thumbnails require a build with the optional `video` feature; other builds show a generic video icon.
 - The full-window thumbnail grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
 - Favorites added or removed outside the app aren't noticed until you reopen the folder.
