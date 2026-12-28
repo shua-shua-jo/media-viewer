@@ -270,11 +270,11 @@ impl App {
             let near: Vec<PathBuf> = (first..last)
                 .chain(before..first)
                 .chain(last..after)
-                .filter(|&i| items[i].kind == Kind::Image)
+                .filter(|&i| has_picture(&items[i].kind))
                 .map(|i| items[i].path.clone())
                 .collect();
             let visible: Vec<PathBuf> = (first..last)
-                .filter(|&i| items[i].kind == Kind::Image)
+                .filter(|&i| has_picture(&items[i].kind))
                 .map(|i| items[i].path.clone())
                 .collect();
             let sharp = if tier > 0 && resting {
@@ -330,6 +330,11 @@ impl App {
         }
         opened
     }
+}
+
+/// Whether this kind of file can have a picture in its tile.
+fn has_picture(kind: &Kind) -> bool {
+    *kind == Kind::Image || cfg!(feature = "video")
 }
 
 fn fill_rect(painter: &egui::Painter, rect: egui::Rect, color: egui::Color32) {
@@ -400,16 +405,21 @@ fn draw_tile(
             }
         }
         Kind::Video => {
-            // A plain play symbol: videos get no picture in the normal build.
-            let s = h * 0.18;
             let c = rect.center();
+            let mut s = h * 0.18;
+            if let Some(tex) = tex {
+                paint_cover(painter, rect, tex);
+                // A smaller symbol on a dark disc, so it shows on any picture.
+                s = h * 0.11;
+                painter.circle_filled(c, s * 1.9, egui::Color32::from_black_alpha(150));
+            }
             painter.add(egui::Shape::convex_polygon(
                 vec![
                     c + egui::vec2(-s * 0.6, -s),
                     c + egui::vec2(-s * 0.6, s),
                     c + egui::vec2(s * 1.1, 0.0),
                 ],
-                egui::Color32::from_gray(190),
+                egui::Color32::from_gray(220),
                 egui::Stroke::NONE,
             ));
         }
