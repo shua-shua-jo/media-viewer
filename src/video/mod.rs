@@ -9,10 +9,16 @@ mod player;
 #[cfg(feature = "video")]
 pub use player::{Player, self_check};
 
+#[cfg(feature = "video")]
+mod thumb;
+#[cfg(feature = "video")]
+pub use thumb::thumbnail;
+
 #[cfg(not(feature = "video"))]
 mod stub;
 #[cfg(not(feature = "video"))]
-pub use stub::{Player, self_check};
+pub use stub::{Player, self_check, thumbnail};
+
 // Pure helpers for rotated videos. Only the `video` build uses them, but they are always tested.
 #[cfg(feature = "video")]
 mod audio;

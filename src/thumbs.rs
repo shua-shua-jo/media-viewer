@@ -16,7 +16,7 @@ use eframe::egui;
 
 use crate::config::{
     THUMB_CACHE_MAX, THUMB_MAX_SIDE, THUMB_SHARP_CACHE_MAX, THUMB_SHARP_MAX_SIDE,
-    THUMB_UPLOADS_PER_FRAME, THUMB_WORKERS,
+    THUMB_UPLOADS_PER_FRAME, THUMB_WORKERS, VIDEO_EXTS,
 };
 use crate::loader::{Key, Loader, decode_oriented};
 
@@ -34,6 +34,12 @@ pub fn sharp_tier(tile_px: f32) -> u8 {
     }
 }
 
+fn is_video(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| VIDEO_EXTS.iter().any(|v| v.eq_ignore_ascii_case(e)))
+}
+
 /// Decodes a correctly oriented thumbnail. `tier` 0 is the normal small size; higher values are the
 /// sharper size classes (`tier * 64` pixels). Photos smaller than the size are left as they are.
 pub fn decode_thumbnail(path: &Path, tier: u8) -> Result<egui::ColorImage, String> {
@@ -42,7 +48,11 @@ pub fn decode_thumbnail(path: &Path, tier: u8) -> Result<egui::ColorImage, Strin
     } else {
         (tier as u32 * TIER_PX).min(THUMB_SHARP_MAX_SIDE)
     };
-    let mut img = decode_oriented(path)?;
+    let mut img = if is_video(path) {
+        crate::video::thumbnail(path, side)?
+    } else {
+        decode_oriented(path)?
+    };
     if img.width() > side || img.height() > side {
         img = img.thumbnail(side, side);
     }
@@ -353,5 +363,23 @@ mod tests {
         assert_eq!(cache.get(&path, 3).unwrap().resolution(), [4, 4]); // exactly sharp enough
         assert_eq!(cache.get(&path, 2).unwrap().resolution(), [4, 4]); // sharper than needed is fine
         assert_eq!(cache.get(&path, 5).unwrap().resolution(), [2, 2]); // not sharp enough: use the small one
+    }
+
+    #[test]
+    fn videos_are_recognised_whatever_the_case() {
+        assert!(is_video(Path::new("a.mp4")));
+        assert!(is_video(Path::new("a.MOV")));
+        assert!(!is_video(Path::new("a.jpg")));
+        assert!(!is_video(Path::new("mp4")));
+    }
+
+    #[test]
+    fn a_broken_video_is_an_error_not_a_crash() {
+        let dir = temp_dir("badvideo");
+        let path = dir.join("broken.mp4");
+        std::fs::write(&path, b"not a video").unwrap();
+
+        assert!(decode_thumbnail(&path, 0).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

@@ -33,3 +33,8 @@ impl Player {
 pub fn self_check() -> i32 {
     2
 }
+
+/// Videos get no picture in a build without embedded video.
+pub fn thumbnail(_path: &Path, _side: u32) -> Result<image::DynamicImage, String> {
+    Err("this build cannot read videos".to_string())
+}
