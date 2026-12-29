@@ -27,6 +27,14 @@ impl Player {
     pub fn set_extra_turns(&mut self, _turns: u8) {
         match *self {}
     }
+
+    pub fn seek_by(&mut self, _secs: f64) {
+        match *self {}
+    }
+
+    pub fn change_volume(&mut self, _delta: f32) {
+        match *self {}
+    }
 }
 
 /// The `--video-check` result for a build with no embedded video.
