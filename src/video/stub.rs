@@ -35,6 +35,10 @@ impl Player {
     pub fn change_volume(&mut self, _delta: f32) {
         match *self {}
     }
+
+    pub fn toggle_loop(&mut self) {
+        match *self {}
+    }
 }
 
 /// The `--video-check` result for a build with no embedded video.

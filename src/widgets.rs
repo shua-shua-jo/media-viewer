@@ -464,6 +464,42 @@ pub fn play_button(ui: &mut egui::Ui, icon: PlayIcon, tooltip: &str) -> egui::Re
     response.on_hover_text(tooltip)
 }
 
+/// A toggle button for looping: two arrows chasing each other, highlighted while it is on.
+#[cfg(feature = "video")]
+pub fn loop_button(ui: &mut egui::Ui, on: bool, tooltip: &str) -> egui::Response {
+    let response = ui.add(
+        egui::Button::new("")
+            .selected(on)
+            .min_size(egui::vec2(28.0, 22.0)),
+    );
+    let c = response.rect.center();
+    let color = if on {
+        ui.style()
+            .interact_selectable(&response, true)
+            .fg_stroke
+            .color
+    } else {
+        ui.visuals().weak_text_color()
+    };
+    let stroke = egui::Stroke::new(1.5, color);
+    let painter = ui.painter();
+
+    // The top arrow (pointing right), then the bottom one (the same, turned half way round).
+    for dir in [1.0_f32, -1.0] {
+        let p = |dx: f32, dy: f32| c + egui::vec2(dx, dy) * dir;
+        painter.add(egui::Shape::line(
+            vec![p(-6.5, 1.0), p(-6.5, -4.0), p(3.0, -4.0)],
+            stroke,
+        ));
+        painter.add(egui::Shape::convex_polygon(
+            vec![p(2.5, -7.0), p(6.5, -4.0), p(2.5, -1.0)],
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
+    response.on_hover_text(tooltip)
+}
+
 /// The area where the pointer keeps the volume panel open: the speaker, and (while the panel is
 /// showing) the panel and everything between them, plus `margin` all round.
 #[cfg_attr(not(feature = "video"), allow(dead_code))]

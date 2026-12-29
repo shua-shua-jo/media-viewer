@@ -28,6 +28,7 @@ const KEYBINDS: &[(&str, &str)] = &[
         "Shift+↑ / Shift+↓",
         "Increase / decrease embedded video volume",
     ),
+    ("O", "Toggle embedded video loop"),
     ("S", "Start / stop slideshow"),
     ("F11", "Toggle fullscreen"),
     (

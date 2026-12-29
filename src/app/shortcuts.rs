@@ -80,6 +80,12 @@ impl App {
             (left, right, up, down) = (false, false, false, false);
         }
 
+        if ctx.input(|i| i.key_pressed(egui::Key::O))
+            && let Some(p) = &mut self.player
+        {
+            p.toggle_loop();
+        }
+
         if left {
             self.step(-1);
         }
