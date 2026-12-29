@@ -46,7 +46,7 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Sort by name, date modified, or size, in either direction, from the toolbar. Name order is "natural": `img2.jpg` comes before `img10.jpg`.
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
 - Animated GIF, WebP, and APNG images play and loop. Press `Space` to pause or resume.
-- Videos: MP4, MOV, MKV, AVI, WebM, M4V. Default builds open videos in your system's default player; builds made with the optional `video` feature play them inside the app with seek and volume controls ([details below](#optional-embedded-video-playback)).
+- Videos: MP4, MOV, MKV, AVI, WebM, M4V. Default builds open videos in your system's default player; builds made with the optional `video` feature play them inside the app with seek, volume, and loop controls ([details below](#optional-embedded-video-playback)).
 - Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it. Builds with embedded video support show extracted video thumbnails; builds without it show a generic video icon.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
 - Background folder and thumbnail decoding keep the interface responsive. Thumbnail lists use separate cached low-resolution and sharper preview tiers.
@@ -198,6 +198,7 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `Space` | Play / pause (videos in builds with video, and animated images) |
 | `M` | Mute / unmute embedded video sound |
 | `Shift+↑` / `Shift+↓` | Increase / decrease embedded video volume by 10% |
+| `O` | Toggle embedded video loop |
 | `F11` | Toggle fullscreen mode |
 | `Esc` | Close the Keybinds window, leave the thumbnail grid, or exit fullscreen |
 | `S` | Start / stop slideshow |
