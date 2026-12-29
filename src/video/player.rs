@@ -199,6 +199,24 @@ impl Player {
         }
     }
 
+    /// Jumps `secs` forward (or back, if negative).
+    pub fn seek_by(&mut self, secs: f64) {
+        // Until the length is known, any seek would be clamped to the start.
+        if self.duration > 0.0 {
+            self.seek(self.position + secs);
+        }
+    }
+
+    /// Raises or lowers the volume. Muted counts as zero, like the slider.
+    pub fn change_volume(&mut self, delta: f32) {
+        let old = audio::effective_volume();
+        if delta < 0.0 && old <= 0.0 {
+            return; // stay muted, and keep the remembered level
+        }
+        audio::set_volume((old + delta).clamp(0.0, 1.0));
+        audio::set_muted(false);
+    }
+
     fn seek(&mut self, target: f64) {
         let target = target.clamp(0.0, self.duration.max(0.0));
         self.serial = self.serial.wrapping_add(1);

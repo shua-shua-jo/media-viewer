@@ -189,6 +189,7 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | Key | Action |
 |---|---|
 | `←` / `→` | Previous / next |
+| `Shift+←` / `Shift+→` | Seek backward / forward 5 seconds in the embedded video |
 | `F` | Favorite / unfavorite |
 | `R` / `L` | Rotate view right / left |
 | `Delete` | Move to Recycle Bin / Trash |
@@ -196,6 +197,7 @@ Delete the file to reset everything to the defaults. Nothing is sent anywhere.
 | `0` | Reset zoom to fit |
 | `Space` | Play / pause (videos in builds with video, and animated images) |
 | `M` | Mute / unmute embedded video sound |
+| `Shift+↑` / `Shift+↓` | Increase / decrease embedded video volume by 10% |
 | `F11` | Toggle fullscreen mode |
 | `Esc` | Close the Keybinds window, leave the thumbnail grid, or exit fullscreen |
 | `S` | Start / stop slideshow |
@@ -334,7 +336,7 @@ To add a feature, create a new file in `src/app/`, declare it in `app/mod.rs`, a
 
 ## Configuration (build-time)
 
-Build-time settings live in `src/config.rs`. Change a value and rebuild. Your personal preferences (last folder, sort order, window size) are saved separately; see [Saved settings](#saved-settings).
+Build-time settings live in `src/config.rs`. Change a value and rebuild. Your personal preferences (last folder, filter, sort order, subfolder choice, slideshow interval, volume, mute, window size and maximized state) are saved separately; see [Saved settings](#saved-settings).
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -372,7 +374,12 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `AUDIO_QUEUE_CHUNKS` | `32` | Decoded audio chunks waiting for the sound device in embedded playback |
 | `AUDIO_RESYNC_SECS` | `0.05` | Maximum tolerated picture/sound drift before resynchronizing |
 | `AUDIO_DEFAULT_VOLUME` | `1.0` | Starting embedded-video volume |
+| `AUDIO_SYNC_OFFSET_SECS` | `0.0` | Picture/sound sync offset; positive shows the picture later |
+| `AUDIO_START_WAIT_SECS` | `2.0` | Seconds to wait for the sound device before playing without sound |
 | `VIDEO_VOLUME_SLIDER_LENGTH` | `90.0` | Floating embedded-video volume control width, in points |
+| `VIDEO_VOLUME_HOVER_MARGIN` | `10.0` | Pointer margin around the speaker and floating volume panel before it closes |
+| `VIDEO_SEEK_STEP_SECS` | `5.0` | Seconds jumped by Shift+Left / Shift+Right in an embedded video |
+| `VIDEO_VOLUME_STEP` | `0.1` | Volume change from Shift+Up / Shift+Down |
 | `VIDEO_THUMB_SEEK_FRACTION` | `0.1` | Where a video thumbnail frame is sought from (fraction of duration) |
 | `VIDEO_THUMB_MAX_PACKETS` | `600` | Maximum packets read while looking for a decodable thumbnail frame |
 
