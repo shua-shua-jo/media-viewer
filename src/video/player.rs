@@ -10,7 +10,9 @@ use crate::config::{
     AUDIO_RESYNC_SECS, AUDIO_START_WAIT_SECS, VIDEO_AUTOPLAY, VIDEO_MAX_WIDTH, VIDEO_QUEUE_LEN,
     VIDEO_VOLUME_HOVER_MARGIN, VIDEO_VOLUME_SLIDER_LENGTH,
 };
-use crate::widgets::{PlayIcon, hover_zone, loading_message, play_button, speaker_button};
+use crate::widgets::{
+    PlayIcon, hover_zone, loading_message, loop_button, play_button, speaker_button,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -23,6 +25,9 @@ use ffmpeg_next as ffmpeg;
 // ---------------------------------------------------------------------------------------------
 // Messages between the decoder thread and the UI
 // ---------------------------------------------------------------------------------------------
+
+/// Whether videos start over when they end. Shared by every player until the app closes.
+static LOOPING: AtomicBool = AtomicBool::new(false);
 
 struct Frame {
     image: egui::ColorImage,
@@ -199,6 +204,28 @@ impl Player {
         }
     }
 
+    /// Jumps `secs` forward (or back, if negative).
+    pub fn seek_by(&mut self, secs: f64) {
+        // Until the length is known, any seek would be clamped to the start.
+        if self.duration > 0.0 {
+            self.seek(self.position + secs);
+        }
+    }
+
+    /// Raises or lowers the volume. Muted counts as zero, like the slider.
+    pub fn change_volume(&mut self, delta: f32) {
+        let old = audio::effective_volume();
+        if delta < 0.0 && old <= 0.0 {
+            return; // stay muted, and keep the remembered level
+        }
+        audio::set_volume((old + delta).clamp(0.0, 1.0));
+        audio::set_muted(false);
+    }
+
+    pub fn toggle_loop(&mut self) {
+        LOOPING.fetch_xor(true, Ordering::Relaxed);
+    }
+
     fn seek(&mut self, target: f64) {
         let target = target.clamp(0.0, self.duration.max(0.0));
         self.serial = self.serial.wrapping_add(1);
@@ -299,6 +326,16 @@ impl Player {
                         audio::toggle_mute();
                     }
                     speaker = Some(icon.rect);
+                }
+
+                let looping = LOOPING.load(Ordering::Relaxed);
+                let tip = if looping {
+                    "Loop: on (O)"
+                } else {
+                    "Loop: off (O)"
+                };
+                if loop_button(ui, looping, tip).clicked() {
+                    self.toggle_loop();
                 }
 
                 // The time gets a fixed width (sized for the video's length), so the seek bar
@@ -464,8 +501,14 @@ impl Player {
         }
 
         if self.stream_ended && self.pending.is_none() && !self.ended {
-            self.ended = true;
-            self.clock.pause();
+            // Only while playing, so seeking to the end of a paused video stays there.
+            // `position > 0` avoids restarting forever if nothing ever gets past the start.
+            if LOOPING.load(Ordering::Relaxed) && self.clock.playing && self.position > 0.0 {
+                self.seek(0.0);
+            } else {
+                self.ended = true;
+                self.clock.pause();
+            }
         }
     }
 

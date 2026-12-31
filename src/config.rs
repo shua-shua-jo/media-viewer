@@ -100,3 +100,12 @@ pub const AUDIO_START_WAIT_SECS: f64 = 2.0;
 /// panel closes.
 #[allow(dead_code)]
 pub const VIDEO_VOLUME_HOVER_MARGIN: f32 = 10.0;
+/// Video thumbnails: how far into the video the picture is taken (0.1 = 10%), and the most
+/// packets to read while looking for it.
+#[allow(dead_code)]
+pub const VIDEO_THUMB_SEEK_FRACTION: f64 = 0.1;
+#[allow(dead_code)]
+pub const VIDEO_THUMB_MAX_PACKETS: usize = 600;
+/// Shift + Left/Right jumps this far in a video (seconds); Shift + Up/Down changes the volume this much.
+pub const VIDEO_SEEK_STEP_SECS: f64 = 5.0;
+pub const VIDEO_VOLUME_STEP: f32 = 0.1;

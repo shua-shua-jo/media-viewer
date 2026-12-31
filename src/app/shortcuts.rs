@@ -4,7 +4,7 @@ use eframe::egui;
 
 use super::App;
 use super::thumb_panel::ThumbMode;
-use crate::config::ZOOM_STEP;
+use crate::config::{VIDEO_SEEK_STEP_SECS, VIDEO_VOLUME_STEP, ZOOM_STEP};
 
 impl App {
     /// Left/Right: previous/next   F: favorite   R/L: rotate view   Delete: recycle bin
@@ -58,6 +58,33 @@ impl App {
                 i.key_pressed(egui::Key::Enter),
             )
         });
+
+        // Shift + arrows control the video on screen instead of changing files.
+        let (mut left, mut right, mut up, mut down) = (left, right, up, down);
+        if ctx.input(|i| i.modifiers.shift)
+            && !self.photo_hidden()
+            && let Some(p) = &mut self.player
+        {
+            if left {
+                p.seek_by(-VIDEO_SEEK_STEP_SECS);
+            }
+            if right {
+                p.seek_by(VIDEO_SEEK_STEP_SECS);
+            }
+            if up {
+                p.change_volume(VIDEO_VOLUME_STEP);
+            }
+            if down {
+                p.change_volume(-VIDEO_VOLUME_STEP);
+            }
+            (left, right, up, down) = (false, false, false, false);
+        }
+
+        if ctx.input(|i| i.key_pressed(egui::Key::O))
+            && let Some(p) = &mut self.player
+        {
+            p.toggle_loop();
+        }
 
         if left {
             self.step(-1);

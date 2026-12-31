@@ -11,6 +11,10 @@ use crate::widgets::{busy_indicator, draw_zoomable, loading_message};
 
 const KEYBINDS: &[(&str, &str)] = &[
     ("← / →", "Previous / next item"),
+    (
+        "Shift+← / Shift+→",
+        "Seek backward / forward in the embedded video",
+    ),
     ("F", "Add / remove favorite"),
     ("L / R", "Rotate view left / right"),
     ("Delete", "Move item to Recycle Bin / Trash"),
@@ -20,9 +24,17 @@ const KEYBINDS: &[(&str, &str)] = &[
     ("0", "Fit image to window"),
     ("Space", "Play / pause video or animated images"),
     ("M", "Mute / unmute video sound"),
+    (
+        "Shift+↑ / Shift+↓",
+        "Increase / decrease embedded video volume",
+    ),
+    ("O", "Toggle embedded video loop"),
     ("S", "Start / stop slideshow"),
     ("F11", "Toggle fullscreen"),
-    ("Esc", "Close this window, or exit fullscreen"),
+    (
+        "Esc",
+        "Close this window, leave the thumbnail grid, or exit fullscreen",
+    ),
     ("F1", "Show / hide this window"),
     ("T", "Show / hide the thumbnail panel"),
     ("↑ / ↓", "Move up / down in the thumbnails"),
