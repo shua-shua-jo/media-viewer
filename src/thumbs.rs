@@ -15,13 +15,22 @@ use std::path::{Path, PathBuf};
 use eframe::egui;
 
 use crate::config::{
-    THUMB_CACHE_MAX, THUMB_MAX_SIDE, THUMB_SHARP_CACHE_MAX, THUMB_SHARP_MAX_SIDE,
-    THUMB_UPLOADS_PER_FRAME, THUMB_WORKERS, VIDEO_EXTS,
+    THUMB_CACHE_MAX, THUMB_MAX_SIDE, THUMB_MAX_WORKERS, THUMB_SHARP_CACHE_MAX,
+    THUMB_SHARP_MAX_SIDE, THUMB_UPLOADS_PER_FRAME, VIDEO_EXTS,
 };
 use crate::loader::{Key, Loader, decode_oriented};
 
 /// Sharper thumbnails come in sizes that are multiples of this many pixels ("size classes").
 const TIER_PX: u32 = 64;
+
+/// Stands for "the preview built into the file" where a size class is expected.
+const PREVIEW: u8 = u8::MAX;
+
+fn is_jpeg(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("jpg") || e.eq_ignore_ascii_case("jpeg"))
+}
 
 /// Which sharper size class tiles `tile_px` pixels wide need (0 = the normal small thumbnail is enough).
 pub fn sharp_tier(tile_px: f32) -> u8 {
@@ -43,6 +52,9 @@ fn is_video(path: &Path) -> bool {
 /// Decodes a correctly oriented thumbnail. `tier` 0 is the normal small size; higher values are the
 /// sharper size classes (`tier * 64` pixels). Photos smaller than the size are left as they are.
 pub fn decode_thumbnail(path: &Path, tier: u8) -> Result<egui::ColorImage, String> {
+    if tier == PREVIEW {
+        return crate::preview::decode_preview(path);
+    }
     let side = if tier == 0 {
         THUMB_MAX_SIDE
     } else {
@@ -75,6 +87,12 @@ struct Sharp {
     tier: u8,
 }
 
+/// One thread per core, leaving one for the window, and never fewer than 2.
+fn worker_count() -> usize {
+    let cores = std::thread::available_parallelism().map_or(2, |n| n.get());
+    cores.saturating_sub(1).clamp(2, THUMB_MAX_WORKERS)
+}
+
 pub struct ThumbCache {
     loader: Loader,
     /// The normal small thumbnails.
@@ -87,17 +105,23 @@ pub struct ThumbCache {
     wanted: Vec<Key>,
     /// Ticks up on every use; the entry with the smallest value is the least recently used.
     clock: u64,
+    /// Thumbnails that are still only the built-in preview.
+    previews: HashSet<PathBuf>,
+    /// Files without a usable built-in preview.
+    no_preview: HashSet<PathBuf>,
 }
 
 impl ThumbCache {
     pub fn new(ctx: egui::Context) -> Self {
         ThumbCache {
-            loader: Loader::new(ctx, THUMB_WORKERS, decode_thumbnail),
+            loader: Loader::new(ctx, worker_count(), decode_thumbnail),
             entries: HashMap::new(),
             sharp: HashMap::new(),
             failed: HashSet::new(),
             wanted: Vec::new(),
             clock: 0,
+            previews: HashSet::new(),
+            no_preview: HashSet::new(),
         }
     }
 
@@ -111,15 +135,21 @@ impl ThumbCache {
         near: &[PathBuf],
         sharp: Option<(u8, &[PathBuf])>,
     ) {
-        let mut wanted: Vec<Key> = near.iter().map(|p| (p.clone(), 0)).collect();
+        let mut wanted: Vec<Key> = near
+            .iter()
+            .filter(|p| is_jpeg(p))
+            .map(|p| (p.clone(), PREVIEW))
+            .collect();
+        wanted.extend(near.iter().map(|p| (p.clone(), 0)));
         if let Some((tier, visible)) = sharp {
             for path in visible.iter().take(THUMB_SHARP_CACHE_MAX) {
                 // Only thumbnails that were actually shrunk can get sharper; a small photo already
                 // has all of its detail.
-                let was_shrunk = self.entries.get(path).is_some_and(|e| {
-                    let [w, h] = e.texture.resolution();
-                    w.max(h) >= THUMB_MAX_SIDE as usize
-                });
+                let was_shrunk = !self.previews.contains(path)
+                    && self.entries.get(path).is_some_and(|e| {
+                        let [w, h] = e.texture.resolution();
+                        w.max(h) >= THUMB_MAX_SIDE as usize
+                    });
                 if was_shrunk {
                     wanted.push((path.clone(), tier));
                 }
@@ -127,17 +157,16 @@ impl ThumbCache {
         }
 
         if wanted != self.wanted {
-            let entries = &self.entries;
-            let sharp = &self.sharp;
-            let failed = &self.failed;
+            let (entries, sharp, failed) = (&self.entries, &self.sharp, &self.failed);
+            let (previews, no_preview) = (&self.previews, &self.no_preview);
             self.loader.set_wanted(&wanted, |(path, tier)| {
                 if failed.contains(path) {
                     return true;
                 }
-                if *tier == 0 {
-                    entries.contains_key(path)
-                } else {
-                    sharp.get(path).is_some_and(|s| s.tier >= *tier)
+                match *tier {
+                    PREVIEW => entries.contains_key(path) || no_preview.contains(path),
+                    0 => entries.contains_key(path) && !previews.contains(path),
+                    t => sharp.get(path).is_some_and(|s| s.tier >= t),
                 }
             });
             self.wanted = wanted;
@@ -172,7 +201,14 @@ impl ThumbCache {
             let (path, tier) = done.key;
             match done.result {
                 Ok(image) => {
-                    if tier == 0 {
+                    if tier == PREVIEW {
+                        if self.entries.contains_key(&path) {
+                            continue; // the normal thumbnail got there first
+                        }
+                        self.previews.insert(path.clone());
+                        self.insert(ctx, path, image);
+                    } else if tier == 0 {
+                        self.previews.remove(&path);
                         self.insert(ctx, path, image);
                     } else {
                         self.insert_sharp(ctx, path, tier, image);
@@ -182,6 +218,9 @@ impl ThumbCache {
                         ctx.request_repaint(); // the rest next frame
                         break;
                     }
+                }
+                Err(_) if tier == PREVIEW => {
+                    self.no_preview.insert(path);
                 }
                 Err(_) => {
                     self.failed.insert(path);

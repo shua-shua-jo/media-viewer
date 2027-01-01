@@ -32,6 +32,8 @@ pub fn thumbnail(path: &Path, side: u32) -> Result<DynamicImage, String> {
         let decoder = codec_ctx.decoder().video().map_err(err)?;
         (stream.index(), tag_rotation, decoder)
     };
+    // A smoothing pass that is hardly visible at thumbnail size, and costs decoding time.
+    decoder.skip_loop_filter(ffmpeg::Discard::All);
 
     // Skip a little way in, because many videos start on a black frame. The seek lands on the
     // keyframe at or before this point, so only one frame has to be decoded.
@@ -84,7 +86,7 @@ pub fn thumbnail(path: &Path, side: u32) -> Result<DynamicImage, String> {
         ffmpeg::format::Pixel::RGBA,
         dw,
         dh,
-        ffmpeg::software::scaling::flag::Flags::BILINEAR,
+        ffmpeg::software::scaling::flag::Flags::FAST_BILINEAR,
     )
     .map_err(err)?;
     let mut rgba = ffmpeg::frame::Video::empty();

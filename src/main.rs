@@ -6,6 +6,7 @@ mod app;
 mod config;
 mod loader;
 mod media;
+mod preview;
 mod recycle;
 mod settings;
 #[cfg(test)]
