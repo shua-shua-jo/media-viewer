@@ -6,6 +6,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## [1.6.1] - 2027-01-01
+
 ### Added
 - JPEG thumbnails can show the small preview stored inside a camera or phone's EXIF data immediately while the full thumbnail decodes in the background. The preview is turned upright and cropped to the photo's shape when the file contains enough information.
 
@@ -111,12 +113,13 @@ First stable release.
 - Dependencies are audited for known vulnerabilities and licenses on every change and weekly.
 - The app contains no `unsafe` code and does not intentionally make network connections.
 
-[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.6.0...HEAD
-[1.6.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.5.0...v1.6.0
-[1.5.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.4.0...v1.5.0
-[1.4.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.3.0...v1.4.0
-[1.3.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.2.0...v1.3.0
-[1.2.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.1.0...v1.2.0
+[Unreleased] https://github.com/shua-shua-jo/media-viewer/compare/v1.6.1...HEAD
+[1.6.1]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.6.1
+[1.6.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.6.0
+[1.5.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.5.0
+[1.4.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.4.0
+[1.3.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.3.0
+[1.2.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.2.0
 [1.1.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.1.0
 [1.0.1]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.0.1
 [1.0.0]: https://github.com/shua-shua-jo/media-viewer/releases/tag/v1.0.0
