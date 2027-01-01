@@ -6,6 +6,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+- JPEG thumbnails can show the small preview stored inside a camera or phone's EXIF data immediately while the full thumbnail decodes in the background. The preview is turned upright and cropped to the photo's shape when the file contains enough information.
+
+### Changed
+- Thumbnail decoding now uses one background thread per available core, leaving one core for the window, with at least 2 and at most 6 threads.
+- The thumbnail cache now keeps up to 300 entries and uploads up to 12 thumbnails per frame, improving scrolling through large folders.
+- Video thumbnail decoding now skips the loop filter and uses fast bilinear scaling, reducing thumbnail decode time.
+
 ## [1.6.0] - 2026-12-29
 
 ### Added
@@ -103,7 +111,8 @@ First stable release.
 - Dependencies are audited for known vulnerabilities and licenses on every change and weekly.
 - The app contains no `unsafe` code and does not intentionally make network connections.
 
-[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/shua-shua-jo/media-viewer/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/shua-shua-jo/media-viewer/compare/v1.2.0...v1.3.0
