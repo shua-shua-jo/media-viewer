@@ -47,7 +47,7 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - Photos: JPG, JPEG, PNG, GIF, WebP, BMP.
 - Animated GIF, WebP, and APNG images play and loop. Press `Space` to pause or resume.
 - Videos: MP4, MOV, MKV, AVI, WebM, M4V. Default builds open videos in your system's default player; builds made with the optional `video` feature play them inside the app with seek, volume, and loop controls ([details below](#optional-embedded-video-playback)).
-- Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it. Builds with embedded video support show extracted video thumbnails; builds without it show a generic video icon.
+- Browse the folder in a docked thumbnail panel or expand it into a full-window grid. Choose small, medium, or large thumbnails, then select an item to view it. JPEG files with a usable built-in EXIF preview show that small camera/phone preview immediately, then replace it with the full thumbnail. Builds with embedded video support show extracted video thumbnails; builds without it show a generic video icon.
 - Previous / next buttons, arrow keys, and a number box to jump straight to any item.
 - Background folder and thumbnail decoding keep the interface responsive. Thumbnail lists use separate cached low-resolution and sharper preview tiers.
 - Remembers your last folder, filter, sort order, subfolder setting, slideshow interval, maximized state and window size between runs ([where it's saved](#saved-settings)).
@@ -89,7 +89,7 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - **File → Keybinds** (or `F1`) shows every keyboard shortcut.
 
 **Performance**
-- Images are decoded on background threads, and the next few photos are preloaded, so moving between photos feels instant.
+- Images are decoded on background threads, and the next few photos are preloaded, so moving between photos feels instant. Thumbnail decoding uses one thread per available core, leaving one core for the window, with at least 2 and at most 6 threads.
 - Only a small window of images is kept in memory at a time.
 
 ## Screenshots
@@ -300,6 +300,7 @@ media-viewer/
     ├── config.rs             all tunable settings
     ├── media.rs              media types, folder scanning, sorting, favorites reading
     ├── loader.rs             background image decoding
+    ├── preview.rs            instant JPEG thumbnails from built-in EXIF previews
     ├── widgets.rs            zoomable image area, heart and arrow buttons
     ├── settings.rs           remembered settings (loading, saving, file format)
     ├── recycle.rs            Recycle Bin: delete and restore
@@ -361,10 +362,10 @@ Build-time settings live in `src/config.rs`. Change a value and rebuild. Your pe
 | `MAX_SCAN_DEPTH` / `MAX_SCAN_FILES` | `12` / `100000` | Maximum subfolder depth and number of files listed |
 | `SCAN_STATUS_REFRESH_MS` | `100` | How often the background scan progress updates, in milliseconds |
 | `GIF_QUEUE_LEN` | `3` | Decoded GIF frames kept waiting in memory |
-| `THUMB_WORKERS` | `2` | Number of background decoder threads for thumbnails |
+| `THUMB_MAX_WORKERS` | `6` | Maximum thumbnail decoder threads; the app uses cores - 1, with at least 2 |
 | `THUMB_MAX_SIDE` | `256` | Maximum width or height of a thumbnail (pixels) |
-| `THUMB_CACHE_MAX` | `150` | Maximum number of thumbnails to keep in memory (least recently used are evicted first) |
-| `THUMB_UPLOADS_PER_FRAME` | `6` | Maximum number of thumbnails uploaded to the GPU per frame |
+| `THUMB_CACHE_MAX` | `300` | Maximum number of thumbnails to keep in memory (least recently used are evicted first) |
+| `THUMB_UPLOADS_PER_FRAME` | `12` | Maximum number of thumbnails uploaded to the GPU per frame |
 | `THUMB_SHARP_MAX_SIDE` | `640` | Maximum width or height of sharper thumbnails loaded after scrolling pauses (pixels) |
 | `THUMB_SHARP_CACHE_MAX` | `24` | Maximum number of sharper thumbnails to keep in memory |
 | `THUMB_SHARP_DELAY_SECS` | `0.35` | How long scrolling or resizing must pause before sharper thumbnails load (seconds) |
@@ -391,6 +392,7 @@ Each preloaded photo uses roughly width × height × 4 bytes of memory (about 48
 - Videos open in your default player unless the app was built with the optional `video` feature.
 - Embedded-video support depends on the FFmpeg codecs and shared libraries available on the build machine.
 - Video thumbnails require a build with the optional `video` feature; other builds show a generic video icon.
+- A built-in JPEG EXIF preview is used only when a usable preview is within the first 256 KB of the file; otherwise the app falls back to normal full thumbnail decoding.
 - The full-window thumbnail grid pauses full-size loading and playback behind it.
 - Photos are decoded at up to `MAX_TEXTURE_SIDE` pixels, so very deep zoom on large photos can look soft.
 - Favorites added or removed outside the app aren't noticed until you reopen the folder.
