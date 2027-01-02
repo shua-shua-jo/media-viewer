@@ -6,6 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+- The **View → Next after favoriting** option moves to the next file after adding a favorite. It does not advance after removing a favorite or when the current file is already the last one, and the preference is remembered between runs.
+
 ## [1.6.1] - 2027-01-01
 
 ### Added

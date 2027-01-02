@@ -87,6 +87,8 @@ pub struct App {
     show_keybinds: bool,
     /// The thumbnail side panel and grid.
     thumbs: ThumbPanel,
+    /// Move to the next file after adding a favorite.
+    auto_advance: bool,
 }
 
 impl App {
@@ -121,6 +123,7 @@ impl App {
             anim: None,
             show_keybinds: false,
             thumbs: ThumbPanel::new(ctx.clone()),
+            auto_advance: settings.auto_advance,
         };
         match initial {
             Some(p) => app.open_path(p),

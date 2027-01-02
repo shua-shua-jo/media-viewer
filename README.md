@@ -63,6 +63,7 @@ Open a folder (or a single file), flip through your media, and mark favorites wi
 - A favorite is copied into a `Favorites` subfolder inside the folder you're browsing. Your original is never touched.
 - Click the heart again to remove the favorite (the copy is deleted).
 - Filter the view with **All**, **Favorites**, or **Not favorites**.
+- Tick **View → Next after favoriting** to move to the next file after adding a favorite. It does not advance after removing a favorite or when the current file is already the last one. The preference is remembered between runs.
 
 **Zoom**
 - Mouse wheel (or trackpad pinch) zooms toward the cursor.
@@ -174,7 +175,7 @@ media-viewer "D:\Photos"         # opens a folder
 
 ### Saved settings
 
-With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting, slideshow interval, maximized state and window size (not the window position) in a small text file:
+With no path given, the app reopens the folder you used last time. It remembers your last folder, filter, sort order, subfolder setting, slideshow interval, video volume and mute, the **Next after favoriting** preference, maximized state and window size (not the window position) in a small text file:
 
 | OS | File |
 |---|---|
@@ -338,7 +339,7 @@ To add a feature, create a new file in `src/app/`, declare it in `app/mod.rs`, a
 
 ## Configuration (build-time)
 
-Build-time settings live in `src/config.rs`. Change a value and rebuild. Your personal preferences (last folder, filter, sort order, subfolder choice, slideshow interval, volume, mute, window size and maximized state) are saved separately; see [Saved settings](#saved-settings).
+Build-time settings live in `src/config.rs`. Change a value and rebuild. Your personal preferences (last folder, filter, sort order, subfolder choice, slideshow interval, volume, mute, next-after-favoriting choice, window size and maximized state) are saved separately; see [Saved settings](#saved-settings).
 
 | Setting | Default | What it does |
 |---|---|---|

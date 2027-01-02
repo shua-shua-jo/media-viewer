@@ -594,3 +594,27 @@ fn videos_only_rotate_while_the_embedded_player_is_running() {
 
     assert!(app.rotations.is_empty()); // no player here, so nothing to turn
 }
+
+#[test]
+fn auto_advance_moves_on_only_after_adding_and_stops_at_the_end() {
+    let dir = temp_dir("advance");
+    let mut app = app_with(&[]);
+    for name in ["a.jpg", "b.jpg"] {
+        fs::write(dir.join(name), b"x").unwrap();
+        app.all.push(Media::new(dir.join(name), Kind::Image));
+    }
+    app.folder = Some(dir.clone());
+    app.apply_filter(None);
+    app.auto_advance = true;
+
+    app.toggle_favorite(); // add a
+    assert_eq!(current_name(&app), "b.jpg");
+    app.toggle_favorite(); // add b, the last one
+    assert_eq!(current_name(&app), "b.jpg");
+
+    app.index = 0;
+    app.toggle_favorite(); // remove a
+    assert_eq!(current_name(&app), "a.jpg");
+
+    fs::remove_dir_all(&dir).unwrap();
+}

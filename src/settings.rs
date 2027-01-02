@@ -33,6 +33,8 @@ pub struct Settings {
     /// Video volume (0.0 to 1.0) and whether it is muted.
     pub volume: f32,
     pub muted: bool,
+    /// Move to the next file after adding a favorite.
+    pub auto_advance: bool,
 }
 
 impl Default for Settings {
@@ -47,6 +49,7 @@ impl Default for Settings {
             slideshow_secs: SLIDESHOW_DEFAULT_SECS,
             volume: AUDIO_DEFAULT_VOLUME,
             muted: false,
+            auto_advance: false,
         }
     }
 }
@@ -100,6 +103,7 @@ impl Settings {
         out.push_str(&format!("slideshow_secs={}\n", self.slideshow_secs));
         out.push_str(&format!("volume={:.2}\n", self.volume));
         out.push_str(&format!("muted={}\n", self.muted));
+        out.push_str(&format!("auto_advance={}\n", self.auto_advance));
         out
     }
 }
@@ -151,6 +155,7 @@ fn parse(text: &str) -> Settings {
                 }
             }
             "muted" => s.muted = value.trim() == "true",
+            "auto_advance" => s.auto_advance = value.trim() == "true",
             _ => {} // unknown keys (for example from a newer version) are ignored
         }
     }
@@ -241,6 +246,7 @@ mod tests {
             slideshow_secs: 10,
             volume: 0.35,
             muted: true,
+            auto_advance: false,
         }
     }
 
