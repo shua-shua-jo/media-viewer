@@ -65,6 +65,7 @@ impl App {
             },
             volume: crate::video::volume(),
             muted: crate::video::muted(),
+            auto_advance: self.auto_advance,
         }
     }
 }

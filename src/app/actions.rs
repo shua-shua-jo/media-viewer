@@ -52,6 +52,14 @@ impl App {
                 self.status = msg;
                 // In a filtered view the item may now need to disappear from the list.
                 self.apply_filter(Some(media.path.clone()));
+                // Skip this if the filter already moved us off the file. Stops at the last one.
+                if self.auto_advance
+                    && !was_fav
+                    && self.index + 1 < self.items.len()
+                    && self.items[self.index].path == media.path
+                {
+                    self.step(1);
+                }
             }
             Err(e) => self.status = format!("Favorite failed: {e}"),
         }

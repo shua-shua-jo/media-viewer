@@ -74,6 +74,9 @@ impl App {
             ui.checkbox(&mut self.include_subfolders, "Include subfolders")
                 .on_hover_text("Also show photos and videos in subfolders");
 
+            ui.checkbox(&mut self.auto_advance, "Next after favoriting")
+                .on_hover_text("Move to the next file after adding a favorite");
+
             ui.separator();
             if ui
                 .add(egui::Button::new("Fullscreen").shortcut_text("F11"))
