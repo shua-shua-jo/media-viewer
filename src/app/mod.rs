@@ -30,15 +30,13 @@ mod view;
 mod zoom;
 
 use crate::animation::AnimPlayer;
-use crate::config::WORKERS;
-use crate::loader::decode_image;
-use crate::loader::{Key, Loader};
 use crate::media::{self, Filter, Media, Sort};
 use crate::recycle::Deleted;
 use crate::settings::Settings;
 use crate::thumbs::ThumbCache;
 use crate::video::Player;
 use eframe::egui;
+use preload::Images;
 use scan::ScanJob;
 use slideshow::Slideshow;
 use std::collections::{HashMap, HashSet};
@@ -58,20 +56,12 @@ pub struct App {
     filter: Filter,
     index: usize,
     status: String,
-    /// Background decoder threads.
-    loader: Loader,
+    /// Photos being loaded and ready to draw.
+    images: Images,
     /// Kept so background threads can wake the UI.
     ctx: egui::Context,
     /// The folder scan in progress, if any.
     scan: Option<ScanJob>,
-    /// Ready-to-draw textures for the current image and its neighbors.
-    cache: HashMap<Key, egui::TextureHandle>,
-    /// Images that could not be decoded (so we don't retry every frame).
-    failed: HashSet<Key>,
-    /// The set of images we last asked the loader for, in priority order.
-    last_wanted: Vec<Key>,
-    /// The last texture that was on screen; kept visible while the next one loads.
-    shown: Option<egui::TextureHandle>,
     /// Zoom and pan of the photo on screen.
     zoom: Zoom,
     /// View-only rotation per file, in quarter turns clockwise. Never written to disk.
@@ -125,13 +115,9 @@ impl App {
             filter: settings.filter,
             index: 0,
             status: "Open a folder to begin.".into(),
-            loader: Loader::new(ctx.clone(), WORKERS, decode_image),
+            images: Images::new(ctx.clone()),
             ctx: ctx.clone(),
             scan: None,
-            cache: HashMap::new(),
-            failed: HashSet::new(),
-            last_wanted: Vec::new(),
-            shown: None,
             zoom: Zoom::new(),
             rotations: HashMap::new(),
             goto_text: String::new(),

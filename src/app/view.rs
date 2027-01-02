@@ -261,7 +261,7 @@ impl App {
                 let tex = anim_tex.or(img.tex.as_ref()).or(if img.failed {
                     None
                 } else {
-                    self.shown.as_ref()
+                    self.images.shown.as_ref()
                 });
                 if let Some(tex) = tex {
                     let z = &mut self.zoom;

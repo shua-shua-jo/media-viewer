@@ -72,7 +72,7 @@ impl App {
                 if self.index >= self.items.len() {
                     self.index = self.items.len().saturating_sub(1);
                 }
-                self.shown = None;
+                self.images.shown = None;
                 self.status = if recycle::UNDO_SUPPORTED {
                     "Moved to recycle bin. Press Ctrl+Z to undo.".into()
                 } else {
