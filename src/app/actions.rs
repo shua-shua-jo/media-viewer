@@ -1,12 +1,10 @@
-//! Things the user can do to the current file: favorite, delete, rotate (view only), zoom.
+//! Things the user can do to the current file: favorite, delete and rotate (view only).
 
 use std::fs;
 use std::path::PathBuf;
 
-use eframe::egui;
-
 use super::App;
-use crate::config::{FAV_DIR, MAX_ZOOM, MIN_ZOOM};
+use crate::config::FAV_DIR;
 use crate::media::{Kind, Media};
 use crate::recycle;
 
@@ -108,15 +106,5 @@ impl App {
             (*r + 3) % 4
         };
         self.status = "Rotated view (file not changed).".into();
-    }
-
-    pub(super) fn reset_zoom(&mut self) {
-        self.zoom = 1.0;
-        self.prev_zoom = 1.0;
-        self.pan = egui::Vec2::ZERO;
-    }
-
-    pub(super) fn zoom_by(&mut self, factor: f32) {
-        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
     }
 }
