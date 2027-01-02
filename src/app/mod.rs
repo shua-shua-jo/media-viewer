@@ -40,6 +40,7 @@ use crate::thumbs::ThumbCache;
 use crate::video::Player;
 use eframe::egui;
 use scan::ScanJob;
+use slideshow::Slideshow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -90,11 +91,7 @@ pub struct App {
     last_settings_save: Instant,
     fullscreen: bool,
     fullscreen_hint_until: Option<Instant>,
-    slideshow: bool,
-    slideshow_secs: u32,
-    slideshow_next: Instant,
-    /// The photo the slideshow last showed; a different index means the user moved themselves.
-    slideshow_seen_index: usize,
+    slideshow: Slideshow,
     undo_stack: Vec<Deleted>,
     include_subfolders: bool,
     anim: Option<AnimPlayer>,
@@ -146,10 +143,7 @@ impl App {
             last_settings_save: Instant::now(),
             fullscreen: false,
             fullscreen_hint_until: None,
-            slideshow: false,
-            slideshow_secs: settings.slideshow_secs,
-            slideshow_next: Instant::now(),
-            slideshow_seen_index: 0,
+            slideshow: Slideshow::new(settings.slideshow_secs),
             undo_stack: Vec::new(),
             include_subfolders: settings.include_subfolders,
             anim: None,

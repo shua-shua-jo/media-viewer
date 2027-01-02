@@ -246,7 +246,7 @@ fn slideshow_does_not_start_when_there_are_only_videos() {
 
     app.toggle_slideshow();
 
-    assert!(!app.slideshow);
+    assert!(!app.slideshow.running);
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn starting_the_slideshow_on_a_video_jumps_to_the_next_photo() {
 
     app.toggle_slideshow();
 
-    assert!(app.slideshow);
+    assert!(app.slideshow.running);
     assert_eq!(app.index, 1);
 }
 
@@ -264,9 +264,9 @@ fn toggling_the_slideshow_twice_stops_it() {
     let mut app = app_with_kinds(&[("a.jpg", Kind::Image), ("b.jpg", Kind::Image)]);
 
     app.toggle_slideshow();
-    assert!(app.slideshow);
+    assert!(app.slideshow.running);
     app.toggle_slideshow();
-    assert!(!app.slideshow);
+    assert!(!app.slideshow.running);
 }
 
 // ---- undo delete ----
