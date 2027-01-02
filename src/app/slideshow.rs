@@ -7,10 +7,36 @@ use eframe::egui;
 use super::App;
 use crate::media::Kind;
 
+pub(super) struct Slideshow {
+    pub running: bool,
+    /// Seconds each photo stays on screen.
+    pub secs: u32,
+    /// When the next photo is due.
+    next: Instant,
+    /// The photo the slideshow last showed; a different index means the user moved themselves.
+    seen_index: usize,
+}
+
+impl Slideshow {
+    pub fn new(secs: u32) -> Self {
+        Slideshow {
+            running: false,
+            secs,
+            next: Instant::now(),
+            seen_index: 0,
+        }
+    }
+
+    /// Gives the photo on screen a full interval.
+    pub fn restart_timer(&mut self) {
+        self.next = Instant::now() + Duration::from_secs(u64::from(self.secs));
+    }
+}
+
 impl App {
     pub(super) fn toggle_slideshow(&mut self) {
-        if self.slideshow {
-            self.slideshow = false;
+        if self.slideshow.running {
+            self.slideshow.running = false;
             self.status = "Slideshow stopped.".into();
             return;
         }
@@ -19,18 +45,14 @@ impl App {
             return;
         }
 
-        self.slideshow = true;
+        self.slideshow.running = true;
         // Starting on a video? Go straight to the next photo.
         if self.items.get(self.index).map(|m| m.kind) != Some(Kind::Image) {
             self.advance_slideshow();
         }
-        self.slideshow_seen_index = self.index;
-        self.restart_slideshow_timer();
-        self.status = format!("Slideshow started (every {} s).", self.slideshow_secs);
-    }
-
-    pub(super) fn restart_slideshow_timer(&mut self) {
-        self.slideshow_next = Instant::now() + Duration::from_secs(self.slideshow_secs as u64);
+        self.slideshow.seen_index = self.index;
+        self.slideshow.restart_timer();
+        self.status = format!("Slideshow started (every {} s).", self.slideshow.secs);
     }
 
     /// Moves to the next photo, skipping videos and wrapping around at the end.
@@ -44,34 +66,35 @@ impl App {
                 return;
             }
         }
-        self.slideshow = false;
+        self.slideshow.running = false;
     }
 
     /// Called every frame while the app is running.
     pub(super) fn tick_slideshow(&mut self, ctx: &egui::Context) {
-        if !self.slideshow {
+        if !self.slideshow.running {
             return;
         }
         if self.items.is_empty() {
-            self.slideshow = false;
+            self.slideshow.running = false;
             return;
         }
 
         // If the user moved to another photo themselves, give that photo a full interval.
-        if self.index != self.slideshow_seen_index {
-            self.slideshow_seen_index = self.index;
-            self.restart_slideshow_timer();
+        if self.index != self.slideshow.seen_index {
+            self.slideshow.seen_index = self.index;
+            self.slideshow.restart_timer();
         }
 
-        if Instant::now() >= self.slideshow_next {
+        if Instant::now() >= self.slideshow.next {
             self.advance_slideshow();
-            self.slideshow_seen_index = self.index;
-            self.restart_slideshow_timer();
+            self.slideshow.seen_index = self.index;
+            self.slideshow.restart_timer();
         }
 
         // Wake up again when the next photo is due, even if nothing else happens.
         let wait = self
-            .slideshow_next
+            .slideshow
+            .next
             .saturating_duration_since(Instant::now())
             .max(Duration::from_millis(50));
         ctx.request_repaint_after(wait);

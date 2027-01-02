@@ -30,20 +30,18 @@ mod view;
 mod zoom;
 
 use crate::animation::AnimPlayer;
-use crate::config::WORKERS;
-use crate::loader::decode_image;
-use crate::loader::{Key, Loader};
 use crate::media::{self, Filter, Media, Sort};
 use crate::recycle::Deleted;
 use crate::settings::Settings;
-use crate::thumbs::ThumbCache;
 use crate::video::Player;
 use eframe::egui;
+use preload::Images;
 use scan::ScanJob;
+use slideshow::Slideshow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
-use thumb_panel::ThumbMode;
+use thumb_panel::ThumbPanel;
 use zoom::Zoom;
 
 pub struct App {
@@ -57,20 +55,12 @@ pub struct App {
     filter: Filter,
     index: usize,
     status: String,
-    /// Background decoder threads.
-    loader: Loader,
+    /// Photos being loaded and ready to draw.
+    images: Images,
     /// Kept so background threads can wake the UI.
     ctx: egui::Context,
     /// The folder scan in progress, if any.
     scan: Option<ScanJob>,
-    /// Ready-to-draw textures for the current image and its neighbors.
-    cache: HashMap<Key, egui::TextureHandle>,
-    /// Images that could not be decoded (so we don't retry every frame).
-    failed: HashSet<Key>,
-    /// The set of images we last asked the loader for, in priority order.
-    last_wanted: Vec<Key>,
-    /// The last texture that was on screen; kept visible while the next one loads.
-    shown: Option<egui::TextureHandle>,
     /// Zoom and pan of the photo on screen.
     zoom: Zoom,
     /// View-only rotation per file, in quarter turns clockwise. Never written to disk.
@@ -90,30 +80,13 @@ pub struct App {
     last_settings_save: Instant,
     fullscreen: bool,
     fullscreen_hint_until: Option<Instant>,
-    slideshow: bool,
-    slideshow_secs: u32,
-    slideshow_next: Instant,
-    /// The photo the slideshow last showed; a different index means the user moved themselves.
-    slideshow_seen_index: usize,
+    slideshow: Slideshow,
     undo_stack: Vec<Deleted>,
     include_subfolders: bool,
     anim: Option<AnimPlayer>,
     show_keybinds: bool,
-    thumbs: ThumbCache,
-    thumb_mode: ThumbMode,
-    /// 0 = small, 1 = medium (default), 2 = large.
-    thumb_size: usize,
-    thumb_cols: usize,
-    thumb_scroll_y: f32,
-    thumb_view_h: f32,
-    /// The selection the list was last scrolled for; `usize::MAX` forces a re-centre.
-    thumb_last_index: usize,
-    thumb_zoom_at: f64,
-    /// The first visible item, remembered so a size change can keep the list in place.
-    thumb_anchor: usize,
-    thumb_restore_anchor: Option<usize>,
-    /// When the list last moved; sharper thumbnails wait until it has rested.
-    thumb_scroll_moved_at: f64,
+    /// The thumbnail side panel and grid.
+    thumbs: ThumbPanel,
 }
 
 impl App {
@@ -128,13 +101,9 @@ impl App {
             filter: settings.filter,
             index: 0,
             status: "Open a folder to begin.".into(),
-            loader: Loader::new(ctx.clone(), WORKERS, decode_image),
+            images: Images::new(ctx.clone()),
             ctx: ctx.clone(),
             scan: None,
-            cache: HashMap::new(),
-            failed: HashSet::new(),
-            last_wanted: Vec::new(),
-            shown: None,
             zoom: Zoom::new(),
             rotations: HashMap::new(),
             goto_text: String::new(),
@@ -146,25 +115,12 @@ impl App {
             last_settings_save: Instant::now(),
             fullscreen: false,
             fullscreen_hint_until: None,
-            slideshow: false,
-            slideshow_secs: settings.slideshow_secs,
-            slideshow_next: Instant::now(),
-            slideshow_seen_index: 0,
+            slideshow: Slideshow::new(settings.slideshow_secs),
             undo_stack: Vec::new(),
             include_subfolders: settings.include_subfolders,
             anim: None,
             show_keybinds: false,
-            thumbs: ThumbCache::new(ctx.clone()),
-            thumb_mode: ThumbMode::Docked,
-            thumb_size: 1,
-            thumb_cols: 1,
-            thumb_scroll_y: 0.0,
-            thumb_view_h: 0.0,
-            thumb_last_index: usize::MAX,
-            thumb_zoom_at: 0.0,
-            thumb_anchor: 0,
-            thumb_restore_anchor: None,
-            thumb_scroll_moved_at: 0.0,
+            thumbs: ThumbPanel::new(ctx.clone()),
         };
         match initial {
             Some(p) => app.open_path(p),

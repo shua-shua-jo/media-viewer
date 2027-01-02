@@ -1,12 +1,48 @@
 //! Background loading: decides which images to keep in memory, uploads finished
 //! decodes as textures, and reports the state of the current image.
 
+use std::collections::{HashMap, HashSet};
+
 use eframe::egui;
 
 use super::App;
-use crate::config::{PRELOAD_AHEAD, PRELOAD_BEHIND};
-use crate::loader::Key;
+use crate::config::{PRELOAD_AHEAD, PRELOAD_BEHIND, WORKERS};
+use crate::loader::{Key, Loader, decode_image};
 use crate::media::{Kind, Media};
+
+/// The decoder threads and the photos they have loaded.
+pub(super) struct Images {
+    /// Background decoder threads.
+    loader: Loader,
+    /// Ready-to-draw textures for the current image and its neighbors.
+    cache: HashMap<Key, egui::TextureHandle>,
+    /// Images that could not be decoded (so we don't retry every frame).
+    failed: HashSet<Key>,
+    /// The set of images we last asked the loader for, in priority order.
+    last_wanted: Vec<Key>,
+    /// The last texture that was on screen; kept visible while the next one loads.
+    pub shown: Option<egui::TextureHandle>,
+}
+
+impl Images {
+    pub fn new(ctx: egui::Context) -> Self {
+        Images {
+            loader: Loader::new(ctx, WORKERS, decode_image),
+            cache: HashMap::new(),
+            failed: HashSet::new(),
+            last_wanted: Vec::new(),
+            shown: None,
+        }
+    }
+
+    /// Forgets everything loaded, for when a new list of files replaces the old one.
+    pub fn clear(&mut self) {
+        self.cache.clear();
+        self.failed.clear();
+        self.last_wanted.clear();
+        self.shown = None;
+    }
+}
 
 /// What the UI needs to know about the current image this frame.
 pub(super) struct ImageState {
@@ -36,16 +72,16 @@ impl App {
 
         let tex = current_key
             .as_ref()
-            .and_then(|k| self.cache.get(k).cloned());
+            .and_then(|k| self.images.cache.get(k).cloned());
         let failed = current_key
             .as_ref()
-            .map(|k| self.failed.contains(k))
+            .map(|k| self.images.failed.contains(k))
             .unwrap_or(false);
 
         match (&tex, current) {
-            (Some(t), _) => self.shown = Some(t.clone()),
-            (None, None) => self.shown = None,
-            (None, Some(m)) if m.kind == Kind::Video => self.shown = None,
+            (Some(t), _) => self.images.shown = Some(t.clone()),
+            (None, None) => self.images.shown = None,
+            (None, Some(m)) if m.kind == Kind::Video => self.images.shown = None,
             _ => {} // keep showing the previous image while this one loads
         }
 
@@ -68,15 +104,15 @@ impl App {
     /// Collects finished decodes from the background threads and uploads them as textures.
     /// At most one upload per frame, so several large images arriving together can't cause a hitch.
     fn pump_loader(&mut self, ctx: &egui::Context, current_key: Option<&Key>) {
-        while let Some(loaded) = self.loader.try_recv() {
-            if !self.last_wanted.contains(&loaded.key) {
+        while let Some(loaded) = self.images.loader.try_recv() {
+            if !self.images.last_wanted.contains(&loaded.key) {
                 continue; // we've moved on; drop it
             }
             match loaded.result {
                 Ok(color) => {
                     let name = loaded.key.0.to_string_lossy().to_string();
                     let tex = ctx.load_texture(name, color, Default::default());
-                    self.cache.insert(loaded.key, tex);
+                    self.images.cache.insert(loaded.key, tex);
                     ctx.request_repaint(); // handle any remaining results next frame
                     break;
                 }
@@ -84,7 +120,7 @@ impl App {
                     if Some(&loaded.key) == current_key {
                         self.status = format!("Could not load image: {e}");
                     }
-                    self.failed.insert(loaded.key);
+                    self.images.failed.insert(loaded.key);
                 }
             }
         }
@@ -123,17 +159,18 @@ impl App {
             }
         }
 
-        if wanted == self.last_wanted {
+        if wanted == self.images.last_wanted {
             return;
         }
 
         // Free anything outside the window, then queue what's missing.
-        self.cache.retain(|k, _| wanted.contains(k));
-        self.failed.retain(|k| wanted.contains(k));
-        let cache = &self.cache;
-        let failed = &self.failed;
-        self.loader
+        self.images.cache.retain(|k, _| wanted.contains(k));
+        self.images.failed.retain(|k| wanted.contains(k));
+        let cache = &self.images.cache;
+        let failed = &self.images.failed;
+        self.images
+            .loader
             .set_wanted(&wanted, |k| cache.contains_key(k) || failed.contains(k));
-        self.last_wanted = wanted;
+        self.images.last_wanted = wanted;
     }
 }

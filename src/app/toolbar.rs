@@ -81,7 +81,7 @@ impl App {
             {
                 self.toggle_fullscreen(ui.ctx());
             }
-            let slideshow_label = if self.slideshow {
+            let slideshow_label = if self.slideshow.running {
                 "Stop slideshow"
             } else {
                 "Start slideshow"
@@ -95,16 +95,16 @@ impl App {
             ui.menu_button("Slideshow interval", |ui| {
                 for secs in SLIDESHOW_CHOICES {
                     if ui
-                        .selectable_label(self.slideshow_secs == secs, format!("{secs} seconds"))
+                        .selectable_label(self.slideshow.secs == secs, format!("{secs} seconds"))
                         .clicked()
                     {
-                        self.slideshow_secs = secs;
-                        self.restart_slideshow_timer();
+                        self.slideshow.secs = secs;
+                        self.slideshow.restart_timer();
                     }
                 }
             });
             ui.separator();
-            let thumbs_label = if self.thumb_mode == ThumbMode::Hidden {
+            let thumbs_label = if self.thumbs.mode == ThumbMode::Hidden {
                 "Show thumbnails"
             } else {
                 "Hide thumbnails"
@@ -234,7 +234,7 @@ impl App {
             self.undo_delete();
         }
 
-        if self.slideshow {
+        if self.slideshow.running {
             ui.separator();
             if ui.button("Stop slideshow").clicked() {
                 self.toggle_slideshow();

@@ -189,10 +189,7 @@ impl App {
         self.favs = done.favs;
         self.folder = Some(folder);
         self.rotations.clear();
-        self.cache.clear();
-        self.failed.clear();
-        self.last_wanted.clear();
-        self.shown = None;
+        self.images.clear();
         self.index = 0;
         self.apply_filter(None);
 
