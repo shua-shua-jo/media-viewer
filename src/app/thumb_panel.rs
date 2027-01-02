@@ -10,7 +10,7 @@ use super::App;
 use crate::animation::is_gif;
 use crate::config::{HEART_RED, THUMB_PANEL_WIDTH, THUMB_SHARP_DELAY_SECS};
 use crate::media::{Kind, Media};
-use crate::thumbs::sharp_tier;
+use crate::thumbs::{ThumbCache, sharp_tier};
 use crate::widgets::{Glyph, draw_heart, glyph_button};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,10 +23,47 @@ pub(super) enum ThumbMode {
     Grid,
 }
 
+/// The state of the panel and grid, including the thumbnails loaded for them.
+pub(super) struct ThumbPanel {
+    pub cache: ThumbCache,
+    pub mode: ThumbMode,
+    /// 0 = small, 1 = medium (default), 2 = large.
+    pub size: usize,
+    pub cols: usize,
+    scroll_y: f32,
+    view_h: f32,
+    /// The selection the list was last scrolled for; `usize::MAX` forces a re-centre.
+    last_index: usize,
+    zoom_at: f64,
+    /// The first visible item, remembered so a size change can keep the list in place.
+    pub anchor: usize,
+    pub restore_anchor: Option<usize>,
+    /// When the list last moved; sharper thumbnails wait until it has rested.
+    scroll_moved_at: f64,
+}
+
+impl ThumbPanel {
+    pub fn new(ctx: egui::Context) -> Self {
+        ThumbPanel {
+            cache: ThumbCache::new(ctx),
+            mode: ThumbMode::Docked,
+            size: 1,
+            cols: 1,
+            scroll_y: 0.0,
+            view_h: 0.0,
+            last_index: usize::MAX,
+            zoom_at: 0.0,
+            anchor: 0,
+            restore_anchor: None,
+            scroll_moved_at: 0.0,
+        }
+    }
+}
+
 const GAP: f32 = 8.0;
 const PAD: f32 = 8.0;
 const SCROLLBAR: f32 = 14.0;
-/// The three thumbnail sizes, in the order of `thumb_size` (0, 1, 2).
+/// The three thumbnail sizes, in the order of `ThumbPanel::size` (0, 1, 2).
 const SIZE_NAMES: [&str; 3] = ["Small", "Medium", "Large"];
 /// Docked panel: how many thumbnails fit across the fixed-width panel at each size.
 const DOCKED_COLS: [usize; 3] = [3, 2, 1];
@@ -39,26 +76,26 @@ const TILE_BG: egui::Color32 = egui::Color32::from_rgb(42, 46, 53);
 impl App {
     /// True while the big photo isn't on screen (grid mode), so nothing needs decoding or playing for it.
     pub(super) fn photo_hidden(&self) -> bool {
-        self.thumb_mode == ThumbMode::Grid && !self.fullscreen
+        self.thumbs.mode == ThumbMode::Grid && !self.fullscreen
     }
 
     /// `T`: show or hide the panel (from the grid, go back to the panel).
     pub(super) fn toggle_thumbs(&mut self) {
-        self.thumb_mode = match self.thumb_mode {
+        self.thumbs.mode = match self.thumbs.mode {
             ThumbMode::Hidden => ThumbMode::Docked,
             ThumbMode::Docked => ThumbMode::Hidden,
             ThumbMode::Grid => ThumbMode::Docked,
         };
-        self.thumb_last_index = usize::MAX; // scroll the selection into view again
+        self.thumbs.last_index = usize::MAX; // scroll the selection into view again
     }
 
     /// Leaves the grid for the default panel, showing the selected photo.
     pub(super) fn open_from_grid(&mut self) {
-        self.thumb_mode = ThumbMode::Docked;
-        self.thumb_last_index = usize::MAX;
+        self.thumbs.mode = ThumbMode::Docked;
+        self.thumbs.last_index = usize::MAX;
     }
 
-    /// Moves the selection by `delta` items (rows are `thumb_cols` wide) and stops at the ends.
+    /// Moves the selection by `delta` items (rows are `ThumbPanel::cols` wide) and stops at the ends.
     pub(super) fn move_selection(&mut self, delta: isize) {
         if self.items.is_empty() {
             return;
@@ -96,7 +133,7 @@ impl App {
                 // The panel's width is fixed, so the tiles share it: 3 across (small), 2 (medium)
                 // or 1 (large). This must be worked out only now, after the size may have just
                 // changed, so the list is drawn with the new layout in the same frame.
-                let cols = DOCKED_COLS[self.thumb_size];
+                let cols = DOCKED_COLS[self.thumbs.size];
                 let usable = ui.available_width() - PAD - GAP - SCROLLBAR;
                 let tile_w = ((usable - (cols - 1) as f32 * GAP) / cols as f32)
                     .floor()
@@ -104,10 +141,10 @@ impl App {
                 self.thumb_list(ui, tile_w, cols);
 
                 if hide {
-                    self.thumb_mode = ThumbMode::Hidden;
+                    self.thumbs.mode = ThumbMode::Hidden;
                 } else if expand {
-                    self.thumb_mode = ThumbMode::Grid;
-                    self.thumb_last_index = usize::MAX;
+                    self.thumbs.mode = ThumbMode::Grid;
+                    self.thumbs.last_index = usize::MAX;
                 }
             });
     }
@@ -146,7 +183,7 @@ impl App {
             self.thumb_size_picker(ui);
             ui.separator();
 
-            let tile_w = GRID_TILE_W[self.thumb_size];
+            let tile_w = GRID_TILE_W[self.thumbs.size];
             let usable = ui.available_width() - 2.0 * PAD - SCROLLBAR;
             let cols = (((usable + GAP) / (tile_w + GAP)).floor() as usize).max(1);
             let opened = self.thumb_list(ui, tile_w, cols);
@@ -167,20 +204,20 @@ impl App {
             return;
         }
         let (zoom, now) = ui.input(|i| (i.zoom_delta(), i.time));
-        if (zoom - 1.0).abs() > 0.01 && now - self.thumb_zoom_at > 0.2 {
+        if (zoom - 1.0).abs() > 0.01 && now - self.thumbs.zoom_at > 0.2 {
             let size = if zoom > 1.0 {
-                (self.thumb_size + 1).min(2)
+                (self.thumbs.size + 1).min(2)
             } else {
-                self.thumb_size.saturating_sub(1)
+                self.thumbs.size.saturating_sub(1)
             };
             self.apply_thumb_size(size, now);
-            self.thumb_zoom_at = now;
+            self.thumbs.zoom_at = now;
         }
     }
 
     /// The size menu (Small / Medium / Large), shared by the panel and the grid.
     fn thumb_size_picker(&mut self, ui: &mut egui::Ui) {
-        let mut chosen = self.thumb_size;
+        let mut chosen = self.thumbs.size;
         ui.horizontal(|ui| {
             ui.label("Size");
             egui::ComboBox::from_id_salt("thumb_size")
@@ -193,7 +230,7 @@ impl App {
                 .response
                 .on_hover_text("Thumbnail size (or Ctrl + mouse wheel)");
         });
-        if chosen != self.thumb_size {
+        if chosen != self.thumbs.size {
             let now = ui.input(|i| i.time);
             self.apply_thumb_size(chosen, now);
         }
@@ -202,12 +239,12 @@ impl App {
     /// Switches to a new thumbnail size, remembering the first visible item so the list stays
     /// where it was instead of jumping to wherever the old scroll position now points.
     pub(super) fn apply_thumb_size(&mut self, size: usize, now: f64) {
-        if size == self.thumb_size {
+        if size == self.thumbs.size {
             return;
         }
-        self.thumb_restore_anchor = Some(self.thumb_anchor);
-        self.thumb_size = size;
-        self.thumb_scroll_moved_at = now; // sharper thumbnails wait until things settle
+        self.thumbs.restore_anchor = Some(self.thumbs.anchor);
+        self.thumbs.size = size;
+        self.thumbs.scroll_moved_at = now; // sharper thumbnails wait until things settle
     }
 
     /// Draws the scrolling list of tiles, `cols` per row. Clicking a tile selects it. Returns the
@@ -217,25 +254,25 @@ impl App {
         let tile_h = (tile_w * 0.75).round();
         let n = self.items.len();
         let rows = n.div_ceil(cols);
-        self.thumb_cols = cols;
+        self.thumbs.cols = cols;
 
         ui.spacing_mut().item_spacing = egui::vec2(GAP, GAP);
         let row_stride = tile_h + GAP;
         let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
 
-        if let Some(anchor) = self.thumb_restore_anchor.take() {
+        if let Some(anchor) = self.thumbs.restore_anchor.take() {
             // The size just changed: keep the same photos at the top instead of the same pixel offset.
             area = area.vertical_scroll_offset((anchor / cols) as f32 * row_stride);
-            self.thumb_last_index = self.index; // don't also re-centre on the selection this frame
-        } else if self.thumb_last_index != self.index {
+            self.thumbs.last_index = self.index; // don't also re-centre on the selection this frame
+        } else if self.thumbs.last_index != self.index {
             // When the selection changes (arrow keys, slideshow, ...), bring it into view.
             let top = (self.index / cols) as f32 * row_stride;
             let bottom = top + tile_h;
-            let (y, h) = (self.thumb_scroll_y, self.thumb_view_h);
-            if self.thumb_last_index == usize::MAX || top < y || bottom > y + h {
+            let (y, h) = (self.thumbs.scroll_y, self.thumbs.view_h);
+            if self.thumbs.last_index == usize::MAX || top < y || bottom > y + h {
                 area = area.vertical_scroll_offset((top - (h - tile_h) / 2.0).max(0.0));
             }
-            self.thumb_last_index = self.index;
+            self.thumbs.last_index = self.index;
         }
 
         let ctx = ui.ctx().clone();
@@ -243,14 +280,14 @@ impl App {
         // Sharper thumbnails (for large tiles / high-DPI screens) wait until scrolling has rested.
         let now = ui.input(|i| i.time);
         let tier = sharp_tier(tile_w * ctx.pixels_per_point());
-        let resting = now - self.thumb_scroll_moved_at > THUMB_SHARP_DELAY_SECS;
+        let resting = now - self.thumbs.scroll_moved_at > THUMB_SHARP_DELAY_SECS;
         if tier > 0 && !resting {
-            let left = THUMB_SHARP_DELAY_SECS - (now - self.thumb_scroll_moved_at);
+            let left = THUMB_SHARP_DELAY_SECS - (now - self.thumbs.scroll_moved_at);
             ctx.request_repaint_after(Duration::from_secs_f64(left.max(0.01) + 0.02));
         }
 
         let items = &self.items;
-        let thumbs = &mut self.thumbs;
+        let thumbs = &mut self.thumbs.cache;
         let favs = &self.favs;
         let folder = &self.folder;
         let selected = self.index;
@@ -319,12 +356,12 @@ impl App {
         });
 
         let y = output.state.clamped_offset().y;
-        if (y - self.thumb_scroll_y).abs() > 0.5 {
-            self.thumb_scroll_moved_at = now; // still scrolling
+        if (y - self.thumbs.scroll_y).abs() > 0.5 {
+            self.thumbs.scroll_moved_at = now; // still scrolling
         }
-        self.thumb_scroll_y = y;
-        self.thumb_view_h = output.inner_rect.height();
-        self.thumb_anchor = first_visible;
+        self.thumbs.scroll_y = y;
+        self.thumbs.view_h = output.inner_rect.height();
+        self.thumbs.anchor = first_visible;
         if let Some(i) = clicked {
             self.index = i;
         }

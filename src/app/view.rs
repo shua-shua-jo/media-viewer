@@ -92,7 +92,7 @@ impl eframe::App for App {
             self.show_status_bar(ui, &current, img.loading);
         }
         if !self.fullscreen {
-            match self.thumb_mode {
+            match self.thumbs.mode {
                 ThumbMode::Docked => self.show_thumb_dock(ui),
                 ThumbMode::Hidden => self.show_thumb_tab(ui),
                 ThumbMode::Grid => {}

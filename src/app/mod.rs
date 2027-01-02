@@ -33,7 +33,6 @@ use crate::animation::AnimPlayer;
 use crate::media::{self, Filter, Media, Sort};
 use crate::recycle::Deleted;
 use crate::settings::Settings;
-use crate::thumbs::ThumbCache;
 use crate::video::Player;
 use eframe::egui;
 use preload::Images;
@@ -42,7 +41,7 @@ use slideshow::Slideshow;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Instant;
-use thumb_panel::ThumbMode;
+use thumb_panel::ThumbPanel;
 use zoom::Zoom;
 
 pub struct App {
@@ -86,21 +85,8 @@ pub struct App {
     include_subfolders: bool,
     anim: Option<AnimPlayer>,
     show_keybinds: bool,
-    thumbs: ThumbCache,
-    thumb_mode: ThumbMode,
-    /// 0 = small, 1 = medium (default), 2 = large.
-    thumb_size: usize,
-    thumb_cols: usize,
-    thumb_scroll_y: f32,
-    thumb_view_h: f32,
-    /// The selection the list was last scrolled for; `usize::MAX` forces a re-centre.
-    thumb_last_index: usize,
-    thumb_zoom_at: f64,
-    /// The first visible item, remembered so a size change can keep the list in place.
-    thumb_anchor: usize,
-    thumb_restore_anchor: Option<usize>,
-    /// When the list last moved; sharper thumbnails wait until it has rested.
-    thumb_scroll_moved_at: f64,
+    /// The thumbnail side panel and grid.
+    thumbs: ThumbPanel,
 }
 
 impl App {
@@ -134,17 +120,7 @@ impl App {
             include_subfolders: settings.include_subfolders,
             anim: None,
             show_keybinds: false,
-            thumbs: ThumbCache::new(ctx.clone()),
-            thumb_mode: ThumbMode::Docked,
-            thumb_size: 1,
-            thumb_cols: 1,
-            thumb_scroll_y: 0.0,
-            thumb_view_h: 0.0,
-            thumb_last_index: usize::MAX,
-            thumb_zoom_at: 0.0,
-            thumb_anchor: 0,
-            thumb_restore_anchor: None,
-            thumb_scroll_moved_at: 0.0,
+            thumbs: ThumbPanel::new(ctx.clone()),
         };
         match initial {
             Some(p) => app.open_path(p),

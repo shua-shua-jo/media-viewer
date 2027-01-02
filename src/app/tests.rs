@@ -502,26 +502,26 @@ fn toggling_subfolders_during_the_first_scan_rescans_the_right_folder() {
 #[test]
 fn the_panel_starts_docked_and_t_cycles_between_docked_and_hidden() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
-    assert!(app.thumb_mode == ThumbMode::Docked);
+    assert!(app.thumbs.mode == ThumbMode::Docked);
 
     app.toggle_thumbs();
-    assert!(app.thumb_mode == ThumbMode::Hidden);
+    assert!(app.thumbs.mode == ThumbMode::Hidden);
 
     app.toggle_thumbs();
-    assert!(app.thumb_mode == ThumbMode::Docked);
+    assert!(app.thumbs.mode == ThumbMode::Docked);
 }
 
 #[test]
 fn t_in_the_grid_goes_back_to_the_panel_and_opening_does_too() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
 
-    app.thumb_mode = ThumbMode::Grid;
+    app.thumbs.mode = ThumbMode::Grid;
     app.toggle_thumbs();
-    assert!(app.thumb_mode == ThumbMode::Docked);
+    assert!(app.thumbs.mode == ThumbMode::Docked);
 
-    app.thumb_mode = ThumbMode::Grid;
+    app.thumbs.mode = ThumbMode::Grid;
     app.open_from_grid();
-    assert!(app.thumb_mode == ThumbMode::Docked);
+    assert!(app.thumbs.mode == ThumbMode::Docked);
 }
 
 #[test]
@@ -529,7 +529,7 @@ fn the_photo_is_hidden_only_in_grid_mode_and_never_in_fullscreen() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
     assert!(!app.photo_hidden());
 
-    app.thumb_mode = ThumbMode::Grid;
+    app.thumbs.mode = ThumbMode::Grid;
     assert!(app.photo_hidden());
 
     app.fullscreen = true;
@@ -553,22 +553,22 @@ fn moving_the_selection_stops_at_the_first_and_last_item() {
 #[test]
 fn changing_the_thumbnail_size_remembers_where_the_list_was() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
-    app.thumb_anchor = 42;
+    app.thumbs.anchor = 42;
 
     app.apply_thumb_size(2, 10.0);
 
-    assert_eq!(app.thumb_size, 2);
-    assert_eq!(app.thumb_restore_anchor, Some(42));
+    assert_eq!(app.thumbs.size, 2);
+    assert_eq!(app.thumbs.restore_anchor, Some(42));
 }
 
 #[test]
 fn choosing_the_size_that_is_already_active_changes_nothing() {
     let mut app = App::new(None, egui::Context::default(), Settings::default());
-    app.thumb_anchor = 42;
+    app.thumbs.anchor = 42;
 
-    app.apply_thumb_size(app.thumb_size, 10.0);
+    app.apply_thumb_size(app.thumbs.size, 10.0);
 
-    assert_eq!(app.thumb_restore_anchor, None);
+    assert_eq!(app.thumbs.restore_anchor, None);
 }
 
 #[test]

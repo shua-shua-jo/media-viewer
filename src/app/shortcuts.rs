@@ -126,7 +126,7 @@ impl App {
         if esc {
             if self.show_keybinds {
                 self.show_keybinds = false;
-            } else if self.thumb_mode == ThumbMode::Grid {
+            } else if self.thumbs.mode == ThumbMode::Grid {
                 self.open_from_grid();
             } else if self.fullscreen {
                 self.set_fullscreen(ctx, false);
@@ -145,12 +145,12 @@ impl App {
             self.toggle_thumbs();
         }
         if up || down {
-            let cols = self.thumb_cols as isize;
-            if self.thumb_mode != ThumbMode::Hidden {
+            let cols = self.thumbs.cols as isize;
+            if self.thumbs.mode != ThumbMode::Hidden {
                 self.move_selection(if up { -cols } else { cols });
             }
         }
-        if enter && self.thumb_mode == ThumbMode::Grid {
+        if enter && self.thumbs.mode == ThumbMode::Grid {
             self.open_from_grid();
         }
     }

@@ -104,7 +104,7 @@ impl App {
                 }
             });
             ui.separator();
-            let thumbs_label = if self.thumb_mode == ThumbMode::Hidden {
+            let thumbs_label = if self.thumbs.mode == ThumbMode::Hidden {
                 "Show thumbnails"
             } else {
                 "Hide thumbnails"
