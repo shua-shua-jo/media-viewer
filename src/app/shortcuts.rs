@@ -105,13 +105,13 @@ impl App {
             self.delete_current();
         }
         if zoom_in {
-            self.zoom_by(ZOOM_STEP);
+            self.zoom.scale_by(ZOOM_STEP);
         }
         if zoom_out {
-            self.zoom_by(1.0 / ZOOM_STEP);
+            self.zoom.scale_by(1.0 / ZOOM_STEP);
         }
         if zoom_fit {
-            self.reset_zoom();
+            self.zoom.reset();
         }
         if space {
             if let Some(p) = &mut self.player {

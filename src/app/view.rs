@@ -73,10 +73,7 @@ impl eframe::App for App {
 
         // Each new photo/video starts at "fit to window".
         let cur_path = current.as_ref().map(|m| m.path.clone());
-        if cur_path != self.zoom_path {
-            self.reset_zoom();
-            self.zoom_path = cur_path;
-        }
+        self.zoom.follow(cur_path);
 
         let is_fav = current
             .as_ref()
@@ -216,25 +213,25 @@ impl App {
                         .on_hover_text("Reset zoom (or double-click the image)")
                         .clicked()
                     {
-                        self.reset_zoom();
+                        self.zoom.reset();
                     }
 
-                    ui.label(format!("{:.0}%", self.zoom * 100.0))
+                    ui.label(format!("{:.0}%", self.zoom.level * 100.0))
                         .on_hover_text("Relative to fit-to-window");
 
                     ui.add_enabled_ui(is_image, |ui| {
                         if ui.button("+").on_hover_text("Zoom in (+)").clicked() {
-                            self.zoom_by(ZOOM_STEP);
+                            self.zoom.scale_by(ZOOM_STEP);
                         }
 
                         ui.add(
-                            egui::Slider::new(&mut self.zoom, MIN_ZOOM..=MAX_ZOOM)
+                            egui::Slider::new(&mut self.zoom.level, MIN_ZOOM..=MAX_ZOOM)
                                 .logarithmic(true)
                                 .show_value(false),
                         );
 
                         if ui.button("-").on_hover_text("Zoom out (-)").clicked() {
-                            self.zoom_by(1.0 / ZOOM_STEP);
+                            self.zoom.scale_by(1.0 / ZOOM_STEP);
                         }
                     });
                 });
@@ -267,7 +264,8 @@ impl App {
                     self.shown.as_ref()
                 });
                 if let Some(tex) = tex {
-                    draw_zoomable(ui, tex, &mut self.zoom, &mut self.prev_zoom, &mut self.pan);
+                    let z = &mut self.zoom;
+                    draw_zoomable(ui, tex, &mut z.level, &mut z.prev_level, &mut z.pan);
                 } else if img.failed {
                     ui.centered_and_justified(|ui| ui.label("Could not load this image."));
                 } else {

@@ -27,14 +27,7 @@ mod toolbar;
 mod undo;
 mod video_view;
 mod view;
-
-use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
-use std::time::Instant;
-
-use eframe::egui;
-use scan::ScanJob;
-use thumb_panel::ThumbMode;
+mod zoom;
 
 use crate::animation::AnimPlayer;
 use crate::config::WORKERS;
@@ -45,6 +38,13 @@ use crate::recycle::Deleted;
 use crate::settings::Settings;
 use crate::thumbs::ThumbCache;
 use crate::video::Player;
+use eframe::egui;
+use scan::ScanJob;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::time::Instant;
+use thumb_panel::ThumbMode;
+use zoom::Zoom;
 
 pub struct App {
     folder: Option<PathBuf>,
@@ -71,13 +71,8 @@ pub struct App {
     last_wanted: Vec<Key>,
     /// The last texture that was on screen; kept visible while the next one loads.
     shown: Option<egui::TextureHandle>,
-    /// Current zoom (1.0 = fit to window) and pan offset in screen points. View-only state.
-    zoom: f32,
-    /// Zoom value at the end of the previous frame, used to keep the view centered when the slider moves.
-    prev_zoom: f32,
-    pan: egui::Vec2,
-    /// The file the zoom/pan state belongs to; zoom resets when this changes.
-    zoom_path: Option<PathBuf>,
+    /// Zoom and pan of the photo on screen.
+    zoom: Zoom,
     /// View-only rotation per file, in quarter turns clockwise. Never written to disk.
     rotations: HashMap<PathBuf, u8>,
     /// Text in the "go to number" box.
@@ -140,10 +135,7 @@ impl App {
             failed: HashSet::new(),
             last_wanted: Vec::new(),
             shown: None,
-            zoom: 1.0,
-            prev_zoom: 1.0,
-            pan: egui::Vec2::ZERO,
-            zoom_path: None,
+            zoom: Zoom::new(),
             rotations: HashMap::new(),
             goto_text: String::new(),
             goto_focused: false,
